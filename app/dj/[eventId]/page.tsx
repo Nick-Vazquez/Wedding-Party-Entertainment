@@ -18,7 +18,8 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
     const text = String(formData.get('text') ?? '')
     const choices = String(formData.get('choices') ?? '').split(',').map((c) => c.trim())
     const correctChoiceIndex = Number(formData.get('correctChoiceIndex') ?? 0)
-    await createQuestion(eventId, questions.length, text, choices, correctChoiceIndex)
+    const currentQuestions = await listQuestionsForEvent(eventId)
+    await createQuestion(eventId, currentQuestions.length, text, choices, correctChoiceIndex)
     redirect(`/dj/${eventId}`)
   }
 
