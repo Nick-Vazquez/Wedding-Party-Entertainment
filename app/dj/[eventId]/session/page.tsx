@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/serverClient'
 import { redirect } from 'next/navigation'
 import SessionControl from './SessionControl'
 
+export const instant = false
+
 export default async function SessionPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
 

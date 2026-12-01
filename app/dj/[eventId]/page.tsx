@@ -4,6 +4,8 @@ import { getEventById } from '@/lib/db/events'
 import { createClient } from '@/lib/supabase/serverClient'
 import { redirect } from 'next/navigation'
 
+export const instant = false
+
 export default async function EventDetail({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
 

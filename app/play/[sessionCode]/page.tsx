@@ -4,6 +4,8 @@ import { listPublicQuestionsForEvent } from '@/lib/db/questions'
 import { listTablesForEvent } from '@/lib/db/tables'
 import PlayClient from './PlayClient'
 
+export const instant = false
+
 export default async function PlayPage({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params
   const event = await getEventByJoinCode(sessionCode)

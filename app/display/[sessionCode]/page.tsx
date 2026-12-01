@@ -4,6 +4,8 @@ import { listPublicQuestionsForEvent } from '@/lib/db/questions'
 import { listTablesForEvent } from '@/lib/db/tables'
 import DisplayClient from './DisplayClient'
 
+export const instant = false
+
 export default async function DisplayPage({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params
   const event = await getEventByJoinCode(sessionCode)

@@ -2,6 +2,8 @@ import { createClient } from '@/lib/supabase/serverClient'
 import { createEvent, listEventsForDj } from '@/lib/db/events'
 import { redirect } from 'next/navigation'
 
+export const instant = false
+
 async function createEventAction(formData: FormData) {
   'use server'
   const supabase = await createClient()
