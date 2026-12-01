@@ -4,7 +4,7 @@
 
 **Goal:** Build a guest song-request tool with live vote-ranked requests and a one-tap DJ accept that pushes the song onto the DJ's real Spotify playback queue, with an optional public mirror of that queue.
 
-**Architecture:** Its own Next.js (App Router) project — a separate deployable sub-app from the DJ trivia app, same as that app is its own project — backed by the **same** Supabase Postgres instance (this plan's migration is additive on top of the trivia app's `events`/`tables` tables, which must already be deployed to that Supabase project). Server actions/API routes handle all writes and all Spotify calls (search, OAuth, queue push/read); Supabase Realtime pushes `song_requests`/`request_votes`/`spotify_queue_snapshot` row changes to `/dj` and `/display` clients. Pure domain logic (request ranking, token-refresh decision, queue-snapshot mapping) is isolated from Supabase/Spotify I/O so it's unit-testable without either.
+**Architecture:** Built directly on top of the DJ trivia app's codebase (started from the current state of `.claude/worktrees/dj-trivia-sdd`, through its Task 9 — the trivia app's display route — plus its uncommitted auth/ownership fixes), not a fresh scaffold. Reuses its `lib/supabase/*` clients, `events`/`tables` schema, `lib/db/events.ts` (`getEventById`, `createEvent`, `listEventsForDj`) and `lib/db/tables.ts`, and its per-event DJ-ownership guard (`event.djUserId !== userData.user.id` -> `redirect('/dj')`) on every `/dj/[eventId]/*` page. This plan's migration is additive on top of that app's `0001`–`0003` migrations. Server actions/API routes handle all writes and all Spotify calls (search, OAuth, queue push/read); Supabase Realtime pushes `song_requests`/`request_votes`/`spotify_queue_snapshot` row changes to `/dj` and `/requests` clients. Pure domain logic (request ranking, token-refresh decision, queue-snapshot mapping) is isolated from Supabase/Spotify I/O so it's unit-testable without either.
 
 **Tech Stack:** Next.js 15 (App Router, TypeScript), Supabase (Postgres, Realtime, Auth via `@supabase/ssr`), Spotify Web API (client-credentials + Authorization Code flows), Vitest, Supabase CLI.
 
@@ -12,6 +12,7 @@
 
 ## Global Constraints
 
+- `app/play/[sessionCode]` and `app/display/[sessionCode]` are already the trivia app's real routes in this shared codebase and must not be touched or reused for this feature. Song-request guest/display routes live under a new `/requests/...` namespace instead: `/requests/[sessionCode]` (guest) and `/requests/[sessionCode]/display` (public mirror), parallel to the DJ side's new `/dj/[eventId]/requests` page.
 - A Spotify app must be registered (client ID/secret, redirect URI) before any OAuth task starts — this is a hard prerequisite, not a build step.
 - DJ's Spotify account must be Premium — the queue-add and queue-read endpoints are Premium-gated; no workaround exists.
 - One request per song per event: dedupe on `(event_id, spotify_track_id)` where `status = 'pending'`; a second table requesting the same song becomes a vote, not a new row.
@@ -20,24 +21,28 @@
 - No in-Spotify queue remove/reorder — Spotify's API has no such endpoint for anyone, so none is attempted.
 - Fixed 3-second poll interval for the Spotify queue mirror — no adaptive backoff in v1.
 - Node 20+, npm, Supabase CLI (`supabase`) for local dev DB — same as the trivia app.
-- This plan assumes the trivia app's `0001_init.sql` migration (specifically `events` and `tables`) is already applied to the shared Supabase project; this plan's migration only adds to it.
+- This plan assumes the trivia app's `0001_init.sql`, `0002_enable_realtime.sql`, and `0003_question_privacy_and_reveal_state.sql` migrations are already applied (specifically `events` with `dj_user_id`/`join_code`, and `tables`); this plan's migration is `0004_song_requests.sql`, additive only.
+- Every `/dj/[eventId]/*` page must redirect unauthenticated viewers to `/dj/login` **and** redirect non-owners to `/dj` — `getEventById(eventId)` then `if (!event || event.djUserId !== userData.user.id) redirect('/dj')` — matching the existing guard on `app/dj/[eventId]/page.tsx` and `app/dj/[eventId]/session/page.tsx` (added there after a real gap: those pages originally rendered for any logged-in DJ, not just the owner).
 
 ## Review Focus
 
-- Two different tables request the same song — the second request must register as a vote on the existing pending row, not a duplicate. Covered in Task 6.
-- DJ taps "accept" with no active Spotify playback device — the button must show "Start playback on a device first" and the request must stay `pending`, not silently flip to `accepted`. Covered in Task 7.
-- DJ's stored Spotify access token is expired at accept-time — it must refresh transparently using the stored refresh token; if the refresh itself fails, the DJ must see a "reconnect Spotify" prompt, not a crash. Covered in Task 4.
-- Two guests at the same table vote on the same request from two phones — the second vote must be a silent no-op (unique constraint), not an error and not a double count. Covered in Task 6.
-- DJ turns `spotify_queue_public` off mid-event — `/display`'s Now Playing/Up Next panel must disappear on the next realtime push, while the vote-ranked pending list keeps working regardless. Covered in Task 9.
+- Two different tables request the same song — the second request must register as a vote on the existing pending row, not a duplicate. Covered in Task 5.
+- DJ taps "accept" with no active Spotify playback device — the button must show "Start playback on a device first" and the request must stay `pending`, not silently flip to `accepted`. Covered in Task 6.
+- DJ's stored Spotify access token is expired at accept-time — it must refresh transparently using the stored refresh token; if the refresh itself fails, the DJ must see a "reconnect Spotify" prompt, not a crash. Covered in Task 3.
+- Two guests at the same table vote on the same request from two phones — the second vote must be a silent no-op (unique constraint), not an error and not a double count. Covered in Task 5.
+- DJ turns `spotify_queue_public` off mid-event — `/requests/[sessionCode]/display`'s Now Playing/Up Next panel must disappear on the next realtime push, while the vote-ranked pending list keeps working regardless. Covered in Task 8.
 
 ---
 
 ## File Structure
 
 ```
-lib/supabase/env.ts              # Supabase env var validation (pure) — mirrors trivia app
-lib/supabase/browserClient.ts    # browser Supabase client — mirrors trivia app
-lib/supabase/serverClient.ts     # server/action Supabase client — mirrors trivia app
+# Reused as-is from the trivia app's existing code, no changes:
+#   lib/supabase/env.ts, lib/supabase/browserClient.ts, lib/supabase/serverClient.ts
+#   lib/db/events.ts (createEvent, getEventById, listEventsForDj)
+#   lib/db/tables.ts (createTable, listTablesForEvent)
+#   middleware.ts, app/auth/callback/route.ts, app/dj/login/page.tsx
+
 lib/spotify/env.ts               # Spotify env var validation (pure)
 lib/spotify/appToken.ts          # client-credentials token fetch + in-memory cache
 lib/spotify/search.ts            # track search against Spotify API
@@ -51,123 +56,39 @@ lib/db/songRequests.ts           # song_requests CRUD + dedupe-or-vote against S
 lib/db/requestVotes.ts           # request_votes CRUD against Supabase
 lib/db/spotifyQueueSnapshot.ts   # spotify_queue_snapshot upsert/read against Supabase
 lib/db/eventsSpotifySettings.ts  # events.spotify_queue_public read/toggle against Supabase
-supabase/migrations/0002_song_requests.sql
-app/dj/page.tsx                            # DJ dashboard: connect Spotify, create event
-app/dj/[eventId]/page.tsx                  # manage tables, toggle public queue
-app/dj/[eventId]/queue/page.tsx            # live ranked request queue: accept/reject
-app/dj/[eventId]/queue/QueueControl.tsx
-app/dj/spotify/callback/route.ts           # OAuth redirect handler
-app/play/[sessionCode]/page.tsx            # guest: table select -> search/request/vote
-app/play/[sessionCode]/PlayClient.tsx
-app/display/[sessionCode]/page.tsx         # public mirror: ranked list + Now Playing strip
-app/display/[sessionCode]/DisplayClient.tsx
+lib/db/eventsByJoinCode.ts       # MODIFY existing: extend select to dj_user_id, spotify_queue_public
+supabase/migrations/0004_song_requests.sql
+app/dj/[eventId]/page.tsx                   # MODIFY existing: add Spotify connect + public-queue toggle
+app/dj/[eventId]/requests/page.tsx          # live ranked request queue: accept/reject
+app/dj/[eventId]/requests/QueueControl.tsx
+app/dj/spotify/connect/route.ts             # OAuth kickoff
+app/dj/spotify/callback/route.ts            # OAuth redirect handler
+app/requests/[sessionCode]/page.tsx                 # guest: table select -> search/request/vote
+app/requests/[sessionCode]/RequestsPlayClient.tsx
+app/requests/[sessionCode]/display/page.tsx         # public mirror: ranked list + Now Playing strip
+app/requests/[sessionCode]/display/DisplayClient.tsx
 app/api/spotify/search/route.ts
 app/api/requests/route.ts
 app/api/requests/[requestId]/accept/route.ts
 app/api/requests/[requestId]/reject/route.ts
+app/api/dj/[eventId]/queue-snapshot/route.ts
 ```
 
 ---
 
-### Task 1: Project scaffold & Supabase env validation
+### Task 1: Database migration (song requests schema)
 
 **Files:**
-- Create: `package.json`, `tsconfig.json`, `next.config.ts`, `vitest.config.ts`
-- Create: `lib/supabase/env.ts`
-- Test: `lib/supabase/env.test.ts`
-
-**Interfaces:**
-- Produces: `getSupabaseEnv(): { url: string; anonKey: string }` — throws `Error` if `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_ANON_KEY` is unset.
-
-- [ ] **Step 1: Scaffold the Next.js project**
-
-```bash
-npx create-next-app@latest . --typescript --app --no-tailwind --eslint --src-dir=false --import-alias "@/*"
-npm install @supabase/supabase-js @supabase/ssr
-npm install -D vitest
-```
-
-- [ ] **Step 2: Add `vitest.config.ts`**
-
-```ts
-import { defineConfig } from 'vitest/config'
-
-export default defineConfig({
-  test: { environment: 'node' },
-})
-```
-
-Add to `package.json` scripts: `"test": "vitest run"`.
-
-- [ ] **Step 3: Write the failing test**
-
-```ts
-// lib/supabase/env.test.ts
-import { describe, it, expect, beforeEach } from 'vitest'
-import { getSupabaseEnv } from './env'
-
-describe('getSupabaseEnv', () => {
-  beforeEach(() => {
-    delete process.env.NEXT_PUBLIC_SUPABASE_URL
-    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  })
-
-  it('throws when url is missing', () => {
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key'
-    expect(() => getSupabaseEnv()).toThrow('NEXT_PUBLIC_SUPABASE_URL')
-  })
-
-  it('returns both values when set', () => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example.supabase.co'
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key'
-    expect(getSupabaseEnv()).toEqual({
-      url: 'https://example.supabase.co',
-      anonKey: 'anon-key',
-    })
-  })
-})
-```
-
-- [ ] **Step 4: Run test to verify it fails**
-
-Run: `npx vitest run lib/supabase/env.test.ts`
-Expected: FAIL with "Cannot find module './env'".
-
-- [ ] **Step 5: Implement `getSupabaseEnv(): { url: string; anonKey: string }` in `lib/supabase/env.ts`**
-
-Throw `Error('Missing NEXT_PUBLIC_SUPABASE_URL')` / `Error('Missing NEXT_PUBLIC_SUPABASE_ANON_KEY')` for each missing var, same as the trivia app's `lib/supabase/env.ts`.
-
-- [ ] **Step 6: Run test to verify it passes**
-
-Run: `npx vitest run lib/supabase/env.test.ts`
-Expected: PASS (2 tests)
-
-- [ ] **Step 7: Add the server and browser Supabase clients**
-
-`lib/supabase/serverClient.ts` (`createClient(): Promise<SupabaseClient>`, cookie-backed, `@supabase/ssr` `createServerClient`) and `lib/supabase/browserClient.ts` (`createClient(): SupabaseClient`, `createBrowserClient`) — identical pattern to the trivia app's `lib/supabase/serverClient.ts` and `lib/supabase/browserClient.ts`.
-
-- [ ] **Step 8: Commit**
-
-```bash
-git add -A
-git commit -m "chore: scaffold Next.js project with Supabase env validation and clients"
-```
-
----
-
-### Task 2: Database migration (song requests schema)
-
-**Files:**
-- Create: `supabase/migrations/0002_song_requests.sql`
+- Create: `supabase/migrations/0004_song_requests.sql`
 
 **Interfaces:**
 - Produces: `events.spotify_queue_public` column; tables `dj_spotify_tokens`, `song_requests`, `request_votes`, `spotify_queue_snapshot` — available to every later task's `lib/db/*.ts` queries.
-- Consumes: pre-existing `events`, `tables`, `auth.users` from the trivia app's `0001_init.sql` (see Global Constraints).
+- Consumes: pre-existing `events`, `tables`, `auth.users` from the trivia app's `0001_init.sql`–`0003_question_privacy_and_reveal_state.sql` (see Global Constraints).
 
 - [ ] **Step 1: Write the migration**
 
 ```sql
--- supabase/migrations/0002_song_requests.sql
+-- supabase/migrations/0004_song_requests.sql
 alter table events add column spotify_queue_public boolean not null default false;
 
 create table dj_spotify_tokens (
@@ -227,7 +148,7 @@ create policy "dj writes own queue snapshot" on spotify_queue_snapshot for all
 - [ ] **Step 2: Apply the migration locally**
 
 Run: `supabase db reset`
-Expected: migration applies with no errors; output lists `Applying migration 0002_song_requests.sql...`.
+Expected: migrations `0001`–`0004` all apply with no errors; output lists `Applying migration 0004_song_requests.sql...` last.
 
 - [ ] **Step 3: Verify schema**
 
@@ -237,13 +158,13 @@ Expected: output shows the `status` check constraint and the partial unique inde
 - [ ] **Step 4: Commit**
 
 ```bash
-git add supabase/migrations/0002_song_requests.sql
+git add supabase/migrations/0004_song_requests.sql
 git commit -m "feat: add song request schema and RLS policies"
 ```
 
 ---
 
-### Task 3: Spotify app-only token + track search
+### Task 2: Spotify app-only token + track search
 
 **Files:**
 - Create: `lib/spotify/env.ts`
@@ -289,7 +210,7 @@ describe('getSpotifyEnv', () => {
 
 - [ ] **Step 2: Run test to verify it fails, then implement `getSpotifyEnv()`**
 
-Same missing-var-throws pattern as `lib/supabase/env.ts` (Task 1), one `Error` per missing var, naming the var.
+Same missing-var-throws pattern as the trivia app's `lib/supabase/env.ts`, one `Error` per missing var, naming the var.
 Run: `npx vitest run lib/spotify/env.test.ts` — Expected: PASS (2 tests).
 
 - [ ] **Step 3: Write the failing test for app-token caching**
@@ -409,7 +330,7 @@ git commit -m "feat: add Spotify app-token caching and track search"
 
 ---
 
-### Task 4: DJ Spotify OAuth connect + token refresh
+### Task 3: DJ Spotify OAuth connect + token refresh
 
 **Files:**
 - Create: `lib/spotify/oauth.ts`
@@ -420,8 +341,8 @@ git commit -m "feat: add Spotify app-token caching and track search"
 - Create: `app/dj/spotify/callback/route.ts`
 
 **Interfaces:**
-- Consumes: `getSpotifyEnv()` from Task 3, `createClient()` (server) from Task 1.
-- Produces: `isTokenExpired(expiresAt: string, now?: () => number): boolean`. `buildAuthorizeUrl(state: string): string`. `exchangeCodeForTokens(code: string, fetchImpl?: typeof fetch): Promise<{ accessToken: string; refreshToken: string; expiresAt: string }>`. `refreshAccessToken(refreshToken: string, fetchImpl?: typeof fetch): Promise<{ accessToken: string; expiresAt: string }>`. `getValidAccessToken(djUserId: string): Promise<string | null>` — refreshes and persists transparently if expired, returns `null` if no token row exists or the stored refresh token itself fails — relied on by Task 7's accept action and Task 8's queue poller.
+- Consumes: `getSpotifyEnv()` from Task 2, `createClient()` (server, existing) from `lib/supabase/serverClient.ts`.
+- Produces: `isTokenExpired(expiresAt: string, now?: () => number): boolean`. `buildAuthorizeUrl(state: string): string`. `exchangeCodeForTokens(code: string, fetchImpl?: typeof fetch): Promise<{ accessToken: string; refreshToken: string; expiresAt: string }>`. `refreshAccessToken(refreshToken: string, fetchImpl?: typeof fetch): Promise<{ accessToken: string; expiresAt: string }>`. `getValidAccessToken(djUserId: string): Promise<string | null>` — refreshes and persists transparently if expired, returns `null` if no token row exists or the stored refresh token itself fails — relied on by Task 6's accept action and Task 7's queue poller.
 
 - [ ] **Step 1: Write the failing test for the pure expiry check**
 
@@ -592,14 +513,14 @@ git commit -m "feat: add DJ Spotify OAuth connect flow and transparent token ref
 
 ---
 
-### Task 5: Request ranking domain logic (pure)
+### Task 4: Request ranking domain logic (pure)
 
 **Files:**
 - Create: `lib/domain/requestRanking.ts`
 - Test: `lib/domain/requestRanking.test.ts`
 
 **Interfaces:**
-- Produces: `rankRequests(requests: Array<{ id: string; requestedAt: string }>, votes: Array<{ requestId: string; tableId: string }>): Array<{ requestId: string; voteCount: number; rank: number }>` — relied on by Task 6's listing query shape and Task 7/8/9's rendering.
+- Produces: `rankRequests(requests: Array<{ id: string; requestedAt: string }>, votes: Array<{ requestId: string; tableId: string }>): Array<{ requestId: string; voteCount: number; rank: number }>` — relied on by Task 5's listing query shape and Task 6/7/8's rendering.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -667,51 +588,23 @@ git commit -m "feat: add pure vote-ranking logic for song requests"
 
 ---
 
-### Task 6: Song requests/votes data layer + guest play page
+### Task 5: Song requests/votes data layer + guest request page
 
 **Files:**
 - Create: `lib/db/songRequests.ts`
 - Create: `lib/db/requestVotes.ts`
-- Create: `lib/db/eventsByJoinCode.ts`
-- Create: `lib/db/tables.ts`
-- Create: `app/play/[sessionCode]/page.tsx`
-- Create: `app/play/[sessionCode]/PlayClient.tsx`
+- Modify: `lib/db/eventsByJoinCode.ts` — extend `getEventByJoinCode`'s select to include `dj_user_id`, `spotify_queue_public` (it currently returns only `{ id }`); preserve the existing `joinCode.toUpperCase()` normalization.
+- Create: `app/requests/[sessionCode]/page.tsx`
+- Create: `app/requests/[sessionCode]/RequestsPlayClient.tsx`
 - Create: `app/api/requests/route.ts`
 
 **Interfaces:**
-- Consumes: `createClient()` from Task 1, `rankRequests()` from Task 5.
-- Produces: `submitOrVoteRequest(eventId: string, tableId: string, track: { id: string; title: string; artist: string; albumArtUrl: string | null }): Promise<void>` — looks up a pending row for `(event_id, track.id)`; if found, inserts a vote for `tableId` (ignored on conflict); if not, inserts the request row and a vote for `tableId` in the same call. `listPendingRequestsForEvent(eventId: string): Promise<Array<{ id: string; spotifyTrackId: string; title: string; artist: string; albumArtUrl: string | null; requestedAt: string }>>`. `getEventByJoinCode(joinCode: string): Promise<{ id: string; djUserId: string; spotifyQueuePublic: boolean } | null>` — relied on by Task 7 (DJ queue page), Task 8/9 (display page).
+- Consumes: `createClient()` (existing), `rankRequests()` from Task 4, `listTablesForEvent()` (existing, `lib/db/tables.ts`).
+- Produces: `submitOrVoteRequest(eventId: string, tableId: string, track: { id: string; title: string; artist: string; albumArtUrl: string | null }): Promise<void>` — looks up a pending row for `(event_id, track.id)`; if found, inserts a vote for `tableId` (ignored on conflict); if not, inserts the request row and a vote for `tableId` in the same call. `listPendingRequestsForEvent(eventId: string): Promise<Array<{ id: string; spotifyTrackId: string; title: string; artist: string; albumArtUrl: string | null; requestedAt: string }>>`. `getEventByJoinCode(joinCode: string): Promise<{ id: string; djUserId: string; spotifyQueuePublic: boolean } | null>` (modified return shape) — relied on by Task 6 (DJ requests page needs `djUserId`), Task 7/8 (display page needs `spotifyQueuePublic`).
 
-- [ ] **Step 1: Add the join-code lookup and tables data layer**
+- [ ] **Step 1: Modify `getEventByJoinCode` in `lib/db/eventsByJoinCode.ts`**
 
-```ts
-// lib/db/eventsByJoinCode.ts
-import { createClient } from '@/lib/supabase/serverClient'
-
-export async function getEventByJoinCode(joinCode: string) {
-  const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('events')
-    .select('id, dj_user_id, spotify_queue_public')
-    .eq('join_code', joinCode)
-    .maybeSingle()
-  if (error) throw error
-  if (!data) return null
-  return { id: data.id, djUserId: data.dj_user_id, spotifyQueuePublic: data.spotify_queue_public }
-}
-```
-
-```ts
-// lib/db/tables.ts
-import { createClient } from '@/lib/supabase/serverClient'
-
-export async function listTablesForEvent(eventId: string) {
-  const supabase = await createClient()
-  const { data, error } = await supabase.from('tables').select('id, label').eq('event_id', eventId).order('label')
-  if (error) throw error
-  return data
-}
-```
+Extend the existing `.select('id')` to `.select('id, dj_user_id, spotify_queue_public')`, keep the `joinCode.toUpperCase()` normalization unchanged, and change the return to `{ id: data.id, djUserId: data.dj_user_id, spotifyQueuePublic: data.spotify_queue_public }` (mapping `null` to `null`, not throwing, when no row matches — same as today).
 
 - [ ] **Step 2: Add the votes data layer**
 
@@ -801,11 +694,11 @@ export async function listPendingRequestsForEvent(eventId: string) {
 }
 ```
 
-- [ ] **Step 4: Add the guest play page and client**
+- [ ] **Step 4: Add the guest request page and client**
 
-`app/play/[sessionCode]/page.tsx`: resolve `getEventByJoinCode(sessionCode)` (render "Session not found" if `null`, same pattern as the trivia app's `/play` page), then `listTablesForEvent`. Pass to `PlayClient`.
+`app/requests/[sessionCode]/page.tsx`: resolve `getEventByJoinCode(sessionCode)` (render "Session not found" if `null`, same pattern as the trivia app's `/play` page), then `listTablesForEvent`. Pass to `RequestsPlayClient`.
 
-`app/play/[sessionCode]/PlayClient.tsx` (`'use client'`): table picker stored in `localStorage` under `tableId` (same pattern as the trivia app's `PlayClient`), then a search box that calls `GET /api/spotify/search?q=...`, renders results, and on tap calls `POST /api/requests` with `{ eventId, tableId, track }`.
+`app/requests/[sessionCode]/RequestsPlayClient.tsx` (`'use client'`): table picker stored in `localStorage` under `tableId` (same pattern as the trivia app's `PlayClient`), then a search box that calls `GET /api/spotify/search?q=...`, renders results, and on tap calls `POST /api/requests` with `{ eventId, tableId, track }`.
 
 - [ ] **Step 5: Add the submit/vote API route**
 
@@ -822,7 +715,7 @@ export async function POST(request: Request) {
 
 - [ ] **Step 6: Manually verify dedupe-as-vote and double-vote no-op**
 
-Run `npm run dev`. Open `/play/<joinCode>` in two tabs, pick **different** tables, search and submit the **same song** from both.
+Run `npm run dev`. Open `/requests/<joinCode>` in two tabs, pick **different** tables, search and submit the **same song** from both.
 Expected: `select * from song_requests` shows exactly one row for that track; `select * from request_votes` shows two rows (one per table) — confirms the Review Focus scenario "second table requesting the same song registers as a vote."
 
 Then submit that same song again from one of the two tabs (same table, same track).
@@ -831,25 +724,25 @@ Expected: `request_votes` still shows only two rows total — confirms the same-
 - [ ] **Step 7: Commit**
 
 ```bash
-git add lib/db/songRequests.ts lib/db/requestVotes.ts lib/db/eventsByJoinCode.ts lib/db/tables.ts "app/play/[sessionCode]" app/api/requests/route.ts
-git commit -m "feat: add song request/vote data layer and guest play page"
+git add lib/db/songRequests.ts lib/db/requestVotes.ts lib/db/eventsByJoinCode.ts "app/requests/[sessionCode]" app/api/requests/route.ts
+git commit -m "feat: add song request/vote data layer and guest request page"
 ```
 
 ---
 
-### Task 7: DJ live queue page — accept/reject wired to Spotify
+### Task 6: DJ live requests page — accept/reject wired to Spotify
 
 **Files:**
 - Create: `lib/spotify/queue.ts`
-- Create: `app/dj/[eventId]/queue/page.tsx`
-- Create: `app/dj/[eventId]/queue/QueueControl.tsx`
+- Create: `app/dj/[eventId]/requests/page.tsx`
+- Create: `app/dj/[eventId]/requests/QueueControl.tsx`
 - Create: `app/api/requests/[requestId]/accept/route.ts`
 - Create: `app/api/requests/[requestId]/reject/route.ts`
 - Modify: `lib/db/songRequests.ts` (add `acceptRequest`, `rejectRequest`)
 
 **Interfaces:**
-- Consumes: `getValidAccessToken()` from Task 4, `listPendingRequestsForEvent()`/`listVotesForEvent()` from Task 6, `rankRequests()` from Task 5.
-- Produces: `pushToQueue(accessToken: string, spotifyTrackId: string, fetchImpl?: typeof fetch): Promise<void>` — throws an `Error` whose message starts with `NO_ACTIVE_DEVICE` when Spotify responds 404, so the caller can distinguish "no device" from other failures. `acceptRequest(requestId: string): Promise<void>`, `rejectRequest(requestId: string): Promise<void>` — relied on by Task 8's "played" transition and Task 9's accepted-list behavior.
+- Consumes: `getValidAccessToken()` from Task 3, `listPendingRequestsForEvent()`/`listVotesForEvent()` from Task 5, `rankRequests()` from Task 4, `getEventById()` (existing, `lib/db/events.ts`).
+- Produces: `pushToQueue(accessToken: string, spotifyTrackId: string, fetchImpl?: typeof fetch): Promise<void>` — throws an `Error` whose message starts with `NO_ACTIVE_DEVICE` when Spotify responds 404, so the caller can distinguish "no device" from other failures. `acceptRequest(requestId: string): Promise<void>`, `rejectRequest(requestId: string): Promise<void>` — relied on by Task 7's "played" transition and Task 8's accepted-list behavior.
 
 - [ ] **Step 1: Add the queue-push call**
 
@@ -884,7 +777,6 @@ export async function rejectRequest(requestId: string) {
 
 ```ts
 // app/api/requests/[requestId]/accept/route.ts
-import { createClient } from '@/lib/supabase/serverClient'
 import { getValidAccessToken } from '@/lib/db/djSpotifyTokens'
 import { pushToQueue } from '@/lib/spotify/queue'
 import { acceptRequest } from '@/lib/db/songRequests'
@@ -921,11 +813,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ re
 }
 ```
 
-- [ ] **Step 4: Add the DJ queue page and client**
+- [ ] **Step 4: Add the DJ requests page and client**
 
-`app/dj/[eventId]/queue/page.tsx`: get the authenticated DJ via `createClient()` + `supabase.auth.getUser()` (redirect to `/dj/login` if absent, same guard as the trivia app's `/dj` page) to obtain `djUserId`, load `listPendingRequestsForEvent(eventId)` + `listVotesForEvent(eventId)`, pass to `rankRequests()`, and pass `djUserId` plus the ranked requests to `QueueControl`.
+`app/dj/[eventId]/requests/page.tsx`: same auth + ownership guard as `app/dj/[eventId]/page.tsx` (`createClient()` -> `auth.getUser()` -> redirect `/dj/login` if absent; `getEventById(eventId)` -> redirect `/dj` if missing or `event.djUserId !== userData.user.id`). Then load `listPendingRequestsForEvent(eventId)` + `listVotesForEvent(eventId)`, pass to `rankRequests()`, and pass `djUserId` (from `userData.user.id`) plus the ranked requests to `QueueControl`.
 
-`app/dj/[eventId]/queue/QueueControl.tsx` (`'use client'`, props include `djUserId: string`): subscribe to `postgres_changes` on `song_requests`/`request_votes` filtered by the event (same subscribe/refetch pattern as the trivia app's `SessionControl`), render the ranked list, and on "Accept" call `POST /api/requests/[id]/accept` with `{ djUserId, spotifyTrackId }` (`spotifyTrackId` from that row's `spotifyTrackId` field). On a `409 NO_ACTIVE_DEVICE` response, show "Start playback on a device first" inline on that row rather than a generic error; on `409 RECONNECT_SPOTIFY`, show a "Reconnect Spotify" link to `/dj/spotify/connect`. On "Reject" call `POST /api/requests/[id]/reject`.
+`app/dj/[eventId]/requests/QueueControl.tsx` (`'use client'`, props include `djUserId: string`): subscribe to `postgres_changes` on `song_requests`/`request_votes` filtered by the event (same subscribe/refetch pattern as the trivia app's `SessionControl`), render the ranked list, and on "Accept" call `POST /api/requests/[id]/accept` with `{ djUserId, spotifyTrackId }` (`spotifyTrackId` from that row's `spotifyTrackId` field). On a `409 NO_ACTIVE_DEVICE` response, show "Start playback on a device first" inline on that row rather than a generic error; on `409 RECONNECT_SPOTIFY`, show a "Reconnect Spotify" link to `/dj/spotify/connect`. On "Reject" call `POST /api/requests/[id]/reject`.
 
 - [ ] **Step 5: Manually verify the no-device and expired-token paths**
 
@@ -938,25 +830,25 @@ Expected: request succeeds via a transparent refresh (check `dj_spotify_tokens.a
 - [ ] **Step 6: Commit**
 
 ```bash
-git add lib/spotify/queue.ts lib/db/songRequests.ts "app/dj/[eventId]/queue" app/api/requests
+git add lib/spotify/queue.ts lib/db/songRequests.ts "app/dj/[eventId]/requests" app/api/requests
 git commit -m "feat: wire DJ accept/reject to Spotify queue push"
 ```
 
 ---
 
-### Task 8: Spotify queue snapshot poller + "played" transition
+### Task 7: Spotify queue snapshot poller + "played" transition
 
 **Files:**
 - Create: `lib/domain/queueSnapshot.ts`
 - Test: `lib/domain/queueSnapshot.test.ts`
 - Create: `lib/db/spotifyQueueSnapshot.ts`
 - Create: `app/api/dj/[eventId]/queue-snapshot/route.ts`
-- Modify: `app/dj/[eventId]/queue/QueueControl.tsx` (start the poll while mounted)
-- Modify: `lib/db/songRequests.ts` (add `markPlayed`, `listAcceptedRequestsForEvent`)
+- Modify: `app/dj/[eventId]/requests/page.tsx` and `app/dj/[eventId]/requests/QueueControl.tsx` (start the poll while mounted)
+- Modify: `lib/db/songRequests.ts` (add `markPlayedIfNowPlaying`)
 
 **Interfaces:**
-- Consumes: `getValidAccessToken()` from Task 4.
-- Produces: `mapQueueResponse(raw: unknown): { nowPlaying: { id: string; title: string; artist: string } | null; queue: Array<{ id: string; title: string; artist: string }> }` (pure mapping from Spotify's raw `/me/player/queue` shape). `readQueue(accessToken: string, fetchImpl?: typeof fetch): Promise<ReturnType<typeof mapQueueResponse>>`. `saveSnapshot(eventId: string, snapshot: ReturnType<typeof mapQueueResponse>): Promise<void>` — relied on by Task 9's display panel.
+- Consumes: `getValidAccessToken()` from Task 3.
+- Produces: `mapQueueResponse(raw: unknown): { nowPlaying: { id: string; title: string; artist: string } | null; queue: Array<{ id: string; title: string; artist: string }> }` (pure mapping from Spotify's raw `/me/player/queue` shape). `readQueue(accessToken: string, fetchImpl?: typeof fetch): Promise<ReturnType<typeof mapQueueResponse>>`. `saveSnapshot(eventId: string, snapshot: ReturnType<typeof mapQueueResponse>): Promise<void>` — relied on by Task 8's display panel.
 
 - [ ] **Step 1: Write the failing test for the pure mapping**
 
@@ -1054,7 +946,7 @@ export async function markPlayedIfNowPlaying(eventId: string, spotifyTrackId: st
 
 - [ ] **Step 5: Start the poll from `QueueControl`**
 
-In `app/dj/[eventId]/queue/page.tsx`, add a one-off query (`supabase.from('events').select('spotify_queue_public').eq('id', eventId).single()`) and pass the result as a new `spotifyQueuePublic: boolean` prop to `QueueControl`. In `QueueControl.tsx`, add a `useEffect` that, only while that prop is true, calls `POST /api/dj/[eventId]/queue-snapshot` with the existing `djUserId` prop every 3000ms via `setInterval`, clearing it on unmount — same mount-lifetime pattern as the trivia app's realtime subscription cleanup. (Task 9 adds the write side of this same column via `lib/db/eventsSpotifySettings.ts`; this read is a plain inline query rather than a forward reference to that file.)
+In `app/dj/[eventId]/requests/page.tsx`, add a one-off query (`supabase.from('events').select('spotify_queue_public').eq('id', eventId).single()`) and pass the result as a new `spotifyQueuePublic: boolean` prop to `QueueControl`. In `QueueControl.tsx`, add a `useEffect` that, only while that prop is true, calls `POST /api/dj/[eventId]/queue-snapshot` with the existing `djUserId` prop every 3000ms via `setInterval`, clearing it on unmount — same mount-lifetime pattern as the trivia app's realtime subscription cleanup. (Task 8 adds the write side of this same column via `lib/db/eventsSpotifySettings.ts`; this read is a plain inline query rather than a forward reference to that file.)
 
 - [ ] **Step 6: Manually verify**
 
@@ -1063,22 +955,22 @@ With `spotify_queue_public` true and a DJ accepting requests while actual Spotif
 - [ ] **Step 7: Commit**
 
 ```bash
-git add lib/domain/queueSnapshot.ts lib/domain/queueSnapshot.test.ts lib/spotify/queue.ts lib/db/spotifyQueueSnapshot.ts lib/db/songRequests.ts app/api/dj "app/dj/[eventId]/queue/QueueControl.tsx"
+git add lib/domain/queueSnapshot.ts lib/domain/queueSnapshot.test.ts lib/spotify/queue.ts lib/db/spotifyQueueSnapshot.ts lib/db/songRequests.ts app/api/dj "app/dj/[eventId]/requests"
 git commit -m "feat: add Spotify queue snapshot poller and played-status transition"
 ```
 
 ---
 
-### Task 9: Display route — ranked list + public queue mirror + toggle
+### Task 8: Display route — ranked list + public queue mirror + toggle
 
 **Files:**
-- Create: `app/display/[sessionCode]/page.tsx`
-- Create: `app/display/[sessionCode]/DisplayClient.tsx`
+- Create: `app/requests/[sessionCode]/display/page.tsx`
+- Create: `app/requests/[sessionCode]/display/DisplayClient.tsx`
 - Create: `lib/db/eventsSpotifySettings.ts`
 - Modify: `app/dj/[eventId]/page.tsx` (add the `spotify_queue_public` toggle)
 
 **Interfaces:**
-- Consumes: `getEventByJoinCode()` from Task 6, `listPendingRequestsForEvent()`/`listVotesForEvent()` from Task 6, `rankRequests()` from Task 5.
+- Consumes: `getEventByJoinCode()` from Task 5, `listPendingRequestsForEvent()`/`listVotesForEvent()` from Task 5, `rankRequests()` from Task 4.
 - Produces: `setSpotifyQueuePublic(eventId: string, isPublic: boolean): Promise<void>` — nothing else consumed by later tasks; this is the final route for v1.
 
 - [ ] **Step 1: Add the settings data layer and DJ toggle**
@@ -1094,31 +986,31 @@ export async function setSpotifyQueuePublic(eventId: string, isPublic: boolean) 
 }
 ```
 
-Add a server-action-backed checkbox to `app/dj/[eventId]/page.tsx`, calling `setSpotifyQueuePublic`, following the same inline-form-action pattern as the trivia app's `addTableAction`.
+Add a server-action-backed checkbox to `app/dj/[eventId]/page.tsx`, calling `setSpotifyQueuePublic`, following the same inline-form-action pattern already used there for `addTableAction`/`addQuestionAction` (including the existing owner-check at the top of that page, unchanged).
 
 - [ ] **Step 2: Add the display page and client**
 
-`app/display/[sessionCode]/page.tsx`: resolve `getEventByJoinCode(sessionCode)` (render "Session not found" if `null`), load `listPendingRequestsForEvent`/`listVotesForEvent`, pass `event.spotifyQueuePublic` and the ranked list to `DisplayClient`.
+`app/requests/[sessionCode]/display/page.tsx`: resolve `getEventByJoinCode(sessionCode)` (render "Session not found" if `null`), load `listPendingRequestsForEvent`/`listVotesForEvent`, pass `event.spotifyQueuePublic` and the ranked list to `DisplayClient`.
 
-`app/display/[sessionCode]/DisplayClient.tsx` (`'use client'`): subscribe to `postgres_changes` on `song_requests`/`request_votes` (recompute the ranked list via `rankRequests`, same subscribe-and-refetch pattern as the trivia app's `DisplayClient`) and, only when `spotifyQueuePublic` is true, also subscribe to `spotify_queue_snapshot` filtered by `event_id` and render its `now_playing`/`queue` as a "Now Playing / Up Next" strip above the ranked list.
+`app/requests/[sessionCode]/display/DisplayClient.tsx` (`'use client'`): subscribe to `postgres_changes` on `song_requests`/`request_votes` (recompute the ranked list via `rankRequests`, same subscribe-and-refetch pattern as the trivia app's `DisplayClient`) and, only when `spotifyQueuePublic` is true, also subscribe to `spotify_queue_snapshot` filtered by `event_id` and render its `now_playing`/`queue` as a "Now Playing / Up Next" strip above the ranked list.
 
 - [ ] **Step 3: Manually verify the toggle's live effect and the full three-way sync**
 
-With `/display/<joinCode>` open, toggle `spotify_queue_public` off from `/dj/<eventId>`.
-Expected: the Now Playing/Up Next strip disappears from `/display` on the next realtime push; the ranked pending-request list keeps updating as before — confirms the Review Focus scenario.
+With `/requests/<joinCode>/display` open, toggle `spotify_queue_public` off from `/dj/<eventId>`.
+Expected: the Now Playing/Up Next strip disappears from the display page on the next realtime push; the ranked pending-request list keeps updating as before — confirms the Review Focus scenario.
 
-Then open `/play/<joinCode>`, `/dj/<eventId>/queue`, and `/display/<joinCode>` side by side: submit/vote on `/play`, confirm the ranked list updates on both `/dj` and `/display`; accept a request on `/dj`, confirm it drops off the ranked list everywhere and (with the toggle on) appears in the Now Playing/Up Next strip once Spotify actually queues it.
+Then open `/requests/<joinCode>`, `/dj/<eventId>/requests`, and `/requests/<joinCode>/display` side by side: submit/vote on the guest page, confirm the ranked list updates on both the DJ page and display; accept a request on the DJ page, confirm it drops off the ranked list everywhere and (with the toggle on) appears in the Now Playing/Up Next strip once Spotify actually queues it.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add lib/db/eventsSpotifySettings.ts "app/dj/[eventId]/page.tsx" "app/display/[sessionCode]"
+git add lib/db/eventsSpotifySettings.ts "app/dj/[eventId]/page.tsx" "app/requests/[sessionCode]/display"
 git commit -m "feat: add public display route with ranked requests and Spotify queue mirror"
 ```
 
 ---
 
-### Task 10: End-to-end manual verification pass
+### Task 9: End-to-end manual verification pass
 
 **Files:** none (verification only, no code changes)
 
@@ -1129,7 +1021,7 @@ With `supabase start`, `npm run dev`, and a connected DJ Spotify account, manual
 2. DJ accepts with no active Spotify device → "Start playback on a device first" shown, request stays `pending`.
 3. DJ's token expires mid-event → accept still succeeds via transparent refresh; refresh-failure path shows a "Reconnect Spotify" prompt.
 4. Same table votes twice on the same request from two phones → `request_votes` has exactly one row for that pair.
-5. DJ toggles `spotify_queue_public` off mid-event → Now Playing/Up Next strip disappears from `/display`, ranked list keeps working.
+5. DJ toggles `spotify_queue_public` off mid-event → Now Playing/Up Next strip disappears from the display page, ranked list keeps working.
 
 - [ ] **Step 2: Record results**
 
