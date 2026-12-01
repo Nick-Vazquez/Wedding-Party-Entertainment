@@ -1,9 +1,22 @@
 import { createTable, listTablesForEvent } from '@/lib/db/tables'
 import { createQuestion, listQuestionsForEvent } from '@/lib/db/questions'
+import { getEventById } from '@/lib/db/events'
+import { createClient } from '@/lib/supabase/serverClient'
 import { redirect } from 'next/navigation'
 
 export default async function EventDetail({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
+
+  // I6: this page (and the session-control page) previously had no auth check at
+  // all, and questions here include correct_choice_index — anyone who learned or
+  // guessed an event UUID could render another DJ's authoring page.
+  const supabase = await createClient()
+  const { data: userData } = await supabase.auth.getUser()
+  if (!userData.user) redirect('/dj/login')
+
+  const event = await getEventById(eventId)
+  if (!event || event.djUserId !== userData.user.id) redirect('/dj')
+
   const tables = await listTablesForEvent(eventId)
   const questions = await listQuestionsForEvent(eventId)
 

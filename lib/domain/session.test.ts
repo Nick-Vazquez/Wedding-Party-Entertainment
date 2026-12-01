@@ -33,4 +33,8 @@ describe('advanceSession', () => {
   it('stays running for a middle question', () => {
     expect(advanceSession(questions, 'q1')).toEqual({ status: 'running', currentQuestionId: 'q2' })
   })
+
+  it('stays finished when already finished, even though currentQuestionId is null', () => {
+    expect(advanceSession(questions, null, 'finished')).toEqual({ status: 'finished', currentQuestionId: null })
+  })
 })

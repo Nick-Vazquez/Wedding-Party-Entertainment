@@ -15,6 +15,21 @@ export async function createEvent(name: string, djUserId: string) {
   return { id: data.id, joinCode: data.join_code }
 }
 
+// I6: lets DJ-facing pages verify the authenticated viewer actually owns the event
+// before rendering it (not just "is logged in as some DJ").
+export async function getEventById(eventId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('events')
+    .select('id, name, join_code, dj_user_id')
+    .eq('id', eventId)
+    .maybeSingle()
+
+  if (error) throw error
+  if (!data) return null
+  return { id: data.id, name: data.name, joinCode: data.join_code, djUserId: data.dj_user_id }
+}
+
 export async function listEventsForDj(djUserId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
