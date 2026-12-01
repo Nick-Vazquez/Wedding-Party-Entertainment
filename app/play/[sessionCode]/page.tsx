@@ -16,12 +16,16 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
   const questions = await listQuestionsForEvent(event.id)
   const tables = await listTablesForEvent(event.id)
 
+  // Strip correctChoiceIndex/order server-side — PlayClient is a Client Component,
+  // so any field present here would be serialized into the guest's page payload.
+  const guestQuestions = questions.map((q) => ({ id: q.id, text: q.text, choices: q.choices }))
+
   return (
     <PlayClient
       sessionId={session.id}
       initialStatus={session.status}
       initialCurrentQuestionId={session.currentQuestionId}
-      questions={questions}
+      questions={guestQuestions}
       tables={tables}
     />
   )
