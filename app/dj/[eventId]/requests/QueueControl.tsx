@@ -32,11 +32,29 @@ export default function QueueControl({
   useEffect(() => {
     if (!spotifyQueuePublic) return
 
-    const interval = setInterval(() => {
-      fetch(`/api/dj/${eventId}/queue-snapshot`, {
-        method: 'POST',
-        body: JSON.stringify({ djUserId }),
-      })
+    const interval = setInterval(async () => {
+      try {
+        const response = await fetch(`/api/dj/${eventId}/queue-snapshot`, {
+          method: 'POST',
+          body: JSON.stringify({ djUserId }),
+        })
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}))
+          if (body.error === 'RECONNECT_SPOTIFY') {
+            setRowErrors((prev) => ({ ...prev, _poll: 'RECONNECT_SPOTIFY' }))
+          } else {
+            console.error('Queue snapshot poll failed', response.status)
+          }
+        } else {
+          setRowErrors((prev) => {
+            if (!prev._poll) return prev
+            const { _poll, ...rest } = prev
+            return rest
+          })
+        }
+      } catch (err) {
+        console.error('Queue snapshot poll failed', err)
+      }
     }, 3000)
 
     return () => {
@@ -125,6 +143,11 @@ export default function QueueControl({
   return (
     <main>
       <h1>Song requests</h1>
+      {rowErrors._poll === 'RECONNECT_SPOTIFY' && (
+        <p role="alert">
+          <a href="/dj/spotify/connect">Reconnect Spotify</a>
+        </p>
+      )}
       <ol>
         {requests.map((request) => (
           <li key={request.id}>
