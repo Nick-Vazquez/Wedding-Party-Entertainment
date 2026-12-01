@@ -34,6 +34,26 @@ export default function DisplayClient({
   // fetched speculatively, never derived from the initial page payload.
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, number>>({})
 
+  // I4 (display): seed the answer tally/leaderboard from the DB on mount — a page
+  // reload, TV reboot, or re-opening the display URL mid-event otherwise has no
+  // answers at all until the next realtime event arrives, showing every table at
+  // zero even though the DB has the real history. The realtime subscription below
+  // still handles all incremental updates afterward; this only sets initial state.
+  useEffect(() => {
+    let cancelled = false
+    fetch(`/api/sessions/${sessionId}/answers`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return
+        setAnswers(data.answers)
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId])
+
   useEffect(() => {
     const supabase = createClient()
     const channel = supabase
