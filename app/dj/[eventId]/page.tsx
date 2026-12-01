@@ -1,6 +1,7 @@
 import { createTable, listTablesForEvent } from '@/lib/db/tables'
 import { createQuestion, listQuestionsForEvent } from '@/lib/db/questions'
 import { getEventById } from '@/lib/db/events'
+import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
 import { createClient } from '@/lib/supabase/serverClient'
 import { redirect } from 'next/navigation'
 
@@ -22,6 +23,13 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
   const tables = await listTablesForEvent(eventId)
   const questions = await listQuestionsForEvent(eventId)
 
+  const { data: eventSettings } = await supabase
+    .from('events')
+    .select('spotify_queue_public')
+    .eq('id', eventId)
+    .single()
+  const spotifyQueuePublic = Boolean(eventSettings?.spotify_queue_public)
+
   async function addTableAction(formData: FormData) {
     'use server'
     await createTable(eventId, String(formData.get('label') ?? ''))
@@ -38,8 +46,23 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
     redirect(`/dj/${eventId}`)
   }
 
+  async function setSpotifyQueuePublicAction(formData: FormData) {
+    'use server'
+    await setSpotifyQueuePublic(eventId, formData.get('spotifyQueuePublic') === 'on')
+    redirect(`/dj/${eventId}`)
+  }
+
   return (
     <main>
+      <h1>Spotify queue</h1>
+      <form action={setSpotifyQueuePublicAction}>
+        <label>
+          <input type="checkbox" name="spotifyQueuePublic" defaultChecked={spotifyQueuePublic} />
+          Show live Spotify queue on public display
+        </label>
+        <button type="submit">Save</button>
+      </form>
+
       <h1>Tables</h1>
       <ul>{tables.map((t) => <li key={t.id}>{t.label}</li>)}</ul>
       <form action={addTableAction}>
