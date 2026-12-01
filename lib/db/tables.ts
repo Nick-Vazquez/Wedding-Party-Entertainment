@@ -16,10 +16,29 @@ export async function listTablesForEvent(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('tables')
-    .select('id, label')
+    .select('id, label, floorplan_url')
     .eq('event_id', eventId)
     .order('label')
 
   if (error) throw error
-  return data
+  return data.map((t) => ({ id: t.id, label: t.label, floorplanUrl: t.floorplan_url as string | null }))
+}
+
+export async function getTableById(tableId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('tables')
+    .select('id, label, floorplan_url')
+    .eq('id', tableId)
+    .maybeSingle()
+
+  if (error) throw error
+  if (!data) return null
+  return { id: data.id, label: data.label, floorplanUrl: data.floorplan_url as string | null }
+}
+
+export async function updateTableFloorplanUrl(tableId: string, url: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.from('tables').update({ floorplan_url: url }).eq('id', tableId)
+  if (error) throw error
 }
