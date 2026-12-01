@@ -18,6 +18,18 @@ export async function createQuestion(
   return { id: data.id }
 }
 
+export async function getCorrectChoiceIndex(questionId: string): Promise<number> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('questions')
+    .select('correct_choice_index')
+    .eq('id', questionId)
+    .single()
+
+  if (error) throw error
+  return data.correct_choice_index
+}
+
 export async function listQuestionsForEvent(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase

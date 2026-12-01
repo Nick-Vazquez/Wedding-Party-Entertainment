@@ -1,0 +1,114 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { createClient } from '@/lib/supabase/browserClient'
+import { computeLeaderboard } from '@/lib/domain/leaderboard'
+
+type Question = { id: string; text: string; choices: string[] }
+type Table = { id: string; label: string }
+type Answer = { tableId: string; questionId: string; choiceIndex: number }
+
+// Sentinel used for questions whose correct answer this browser doesn't know yet.
+// It can never equal a real choiceIndex, so computeLeaderboard naturally excludes
+// those answers from the running tally until the DJ reveals them.
+const UNKNOWN_CORRECT_CHOICE_INDEX = -1
+
+export default function DisplayClient({
+  sessionId,
+  initialStatus,
+  initialCurrentQuestionId,
+  questions,
+  tables,
+}: {
+  sessionId: string
+  initialStatus: string
+  initialCurrentQuestionId: string | null
+  questions: Question[]
+  tables: Table[]
+}) {
+  const [status, setStatus] = useState(initialStatus)
+  const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
+  const [answers, setAnswers] = useState<Answer[]>([])
+  // Correct answers this browser has learned by asking the reveal-gated endpoint,
+  // keyed by questionId. Only ever populated after the DJ reveals a question — never
+  // fetched speculatively, never derived from the initial page payload.
+  const [revealedAnswers, setRevealedAnswers] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    const supabase = createClient()
+    const channel = supabase
+      .channel(`display-${sessionId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, (payload) => {
+        setStatus(payload.new.status)
+        setCurrentQuestionId(payload.new.current_question_id)
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'answers', filter: `session_id=eq.${sessionId}` }, (payload) => {
+        const row = payload.new as { table_id: string; question_id: string; choice_index: number }
+        setAnswers((prev) => [
+          ...prev.filter((a) => !(a.tableId === row.table_id && a.questionId === row.question_id)),
+          { tableId: row.table_id, questionId: row.question_id, choiceIndex: row.choice_index },
+        ])
+      })
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [sessionId])
+
+  // Only fetch the answer key once a question is actually revealed, and only once per
+  // question. Never runs before status === 'revealed', so the correct answer is never
+  // requested (let alone rendered) ahead of the DJ's reveal click.
+  useEffect(() => {
+    if (status !== 'revealed' || !currentQuestionId) return
+    if (currentQuestionId in revealedAnswers) return
+
+    let cancelled = false
+    fetch(`/api/questions/${currentQuestionId}/correct-answer`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return
+        setRevealedAnswers((prev) => ({ ...prev, [currentQuestionId]: data.correctChoiceIndex }))
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [status, currentQuestionId, revealedAnswers])
+
+  const currentQuestion = questions.find((q) => q.id === currentQuestionId)
+  const tally = tables.map((t) => ({
+    label: t.label,
+    hasAnswered: answers.some((a) => a.tableId === t.id && a.questionId === currentQuestionId),
+  }))
+
+  const scoringQuestions = questions.map((q) => ({
+    id: q.id,
+    correctChoiceIndex: revealedAnswers[q.id] ?? UNKNOWN_CORRECT_CHOICE_INDEX,
+  }))
+  const leaderboard = computeLeaderboard(tables, scoringQuestions, answers)
+
+  const revealedChoiceIndex = currentQuestionId ? revealedAnswers[currentQuestionId] : undefined
+
+  return (
+    <main>
+      {status === 'pending' && <p>Get ready...</p>}
+      {currentQuestion && status !== 'finished' && (
+        <>
+          <h1>{currentQuestion.text}</h1>
+          <p>{tally.filter((t) => t.hasAnswered).length} / {tally.length} tables have answered</p>
+          {status === 'revealed' && revealedChoiceIndex !== undefined && (
+            <p>Correct answer: option {revealedChoiceIndex + 1}</p>
+          )}
+        </>
+      )}
+      <h2>Leaderboard</h2>
+      <ol>
+        {leaderboard.map((row) => (
+          <li key={row.tableId}>#{row.rank} {row.label} — {row.correctCount}</li>
+        ))}
+      </ol>
+    </main>
+  )
+}
