@@ -32,7 +32,25 @@ export async function submitOrVoteRequest(
     })
     .select('id')
     .single()
-  if (insertError) throw insertError
+
+  if (insertError) {
+    // Race: another guest's insert for the same (event_id, spotify_track_id) won
+    // the partial unique index between our lookup and our insert. Fall back to the
+    // dedupe-as-vote path instead of surfacing a failed request to this guest.
+    if (insertError.code === '23505') {
+      const { data: winner, error: refetchError } = await supabase
+        .from('song_requests')
+        .select('id')
+        .eq('event_id', eventId)
+        .eq('spotify_track_id', track.id)
+        .eq('status', 'pending')
+        .single()
+      if (refetchError) throw refetchError
+      await addVote(winner.id, tableId)
+      return
+    }
+    throw insertError
+  }
 
   await addVote(created.id, tableId)
 }
