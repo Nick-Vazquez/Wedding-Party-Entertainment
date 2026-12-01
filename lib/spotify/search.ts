@@ -1,0 +1,16 @@
+export async function searchTracks(
+  query: string,
+  accessToken: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<Array<{ id: string; title: string; artist: string; albumArtUrl: string | null }>> {
+  const url = `https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(query)}`
+  const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+  if (!response.ok) throw new Error(`Spotify search failed: ${response.status}`)
+  const body = await response.json()
+  return body.tracks.items.map((track: any) => ({
+    id: track.id,
+    title: track.name,
+    artist: track.artists.map((a: any) => a.name).join(', '),
+    albumArtUrl: track.album.images[0]?.url ?? null,
+  }))
+}
