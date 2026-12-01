@@ -1,6 +1,8 @@
-import { createTable, listTablesForEvent } from '@/lib/db/tables'
+import { createTable, listTablesForEvent, getTableById, updateTableFloorplanUrl } from '@/lib/db/tables'
 import { createQuestion, listQuestionsForEvent } from '@/lib/db/questions'
 import { getEventById } from '@/lib/db/events'
+import { createGuest, updateGuest, deleteGuest, listGuestsForEvent } from '@/lib/db/guests'
+import { uploadFloorplan } from '@/lib/storage/floorplans'
 import { createClient } from '@/lib/supabase/serverClient'
 import { redirect } from 'next/navigation'
 
@@ -19,6 +21,7 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
 
   const tables = await listTablesForEvent(eventId)
   const questions = await listQuestionsForEvent(eventId)
+  const guests = await listGuestsForEvent(eventId)
 
   async function addTableAction(formData: FormData) {
     'use server'
@@ -36,13 +39,86 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
     redirect(`/dj/${eventId}`)
   }
 
+  async function uploadFloorplanAction(formData: FormData) {
+    'use server'
+    const tableId = String(formData.get('tableId') ?? '')
+    const file = formData.get('file') as File
+    const url = await uploadFloorplan(file)
+    await updateTableFloorplanUrl(tableId, url)
+    redirect(`/dj/${eventId}`)
+  }
+
+  async function addGuestAction(formData: FormData) {
+    'use server'
+    const name = String(formData.get('name') ?? '')
+    const tableId = String(formData.get('tableId') ?? '') || null
+    await createGuest(eventId, name, tableId)
+    redirect(`/dj/${eventId}`)
+  }
+
+  async function updateGuestAction(formData: FormData) {
+    'use server'
+    const guestId = String(formData.get('guestId') ?? '')
+    const name = String(formData.get('name') ?? '')
+    const tableId = String(formData.get('tableId') ?? '') || null
+    await updateGuest(guestId, { name, tableId })
+    redirect(`/dj/${eventId}`)
+  }
+
+  async function deleteGuestAction(formData: FormData) {
+    'use server'
+    await deleteGuest(String(formData.get('guestId') ?? ''))
+    redirect(`/dj/${eventId}`)
+  }
+
   return (
     <main>
       <h1>Tables</h1>
-      <ul>{tables.map((t) => <li key={t.id}>{t.label}</li>)}</ul>
+      <ul>
+        {tables.map((t) => (
+          <li key={t.id}>
+            {t.label} —{' '}
+            {t.floorplanUrl ? <img src={t.floorplanUrl} alt={`${t.label} floorplan`} width={120} /> : 'no map yet'}
+            <form action={uploadFloorplanAction}>
+              <input type="hidden" name="tableId" value={t.id} />
+              <input type="file" name="file" accept="image/*" required />
+              <button type="submit">Upload floorplan</button>
+            </form>
+          </li>
+        ))}
+      </ul>
       <form action={addTableAction}>
         <input name="label" placeholder="Table label" required />
         <button type="submit">Add table</button>
+      </form>
+
+      <h1>Guests</h1>
+      <ul>
+        {guests.map((g) => (
+          <li key={g.id}>
+            <form action={updateGuestAction}>
+              <input type="hidden" name="guestId" value={g.id} />
+              <input name="name" defaultValue={g.name} required />
+              <select name="tableId" defaultValue={g.tableId ?? ''}>
+                <option value="">Unassigned</option>
+                {tables.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+              <button type="submit">Save</button>
+            </form>
+            <form action={deleteGuestAction}>
+              <input type="hidden" name="guestId" value={g.id} />
+              <button type="submit">Remove</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <form action={addGuestAction}>
+        <input name="name" placeholder="Guest name" required />
+        <select name="tableId" defaultValue="">
+          <option value="">Unassigned</option>
+          {tables.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
+        <button type="submit">Add guest</button>
       </form>
 
       <h1>Questions</h1>
