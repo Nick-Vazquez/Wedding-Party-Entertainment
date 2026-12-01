@@ -84,3 +84,14 @@ export async function rejectRequest(requestId: string) {
   const { error } = await supabase.from('song_requests').update({ status: 'rejected' }).eq('id', requestId)
   if (error) throw error
 }
+
+export async function markPlayedIfNowPlaying(eventId: string, spotifyTrackId: string) {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('song_requests')
+    .update({ status: 'played' })
+    .eq('event_id', eventId)
+    .eq('spotify_track_id', spotifyTrackId)
+    .eq('status', 'accepted')
+  if (error) throw error
+}

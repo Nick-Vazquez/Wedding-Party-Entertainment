@@ -19,13 +19,30 @@ export default function QueueControl({
   eventId,
   djUserId,
   initialRequests,
+  spotifyQueuePublic,
 }: {
   eventId: string
   djUserId: string
   initialRequests: RankedRequest[]
+  spotifyQueuePublic: boolean
 }) {
   const [requests, setRequests] = useState<RankedRequest[]>(initialRequests)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    if (!spotifyQueuePublic) return
+
+    const interval = setInterval(() => {
+      fetch(`/api/dj/${eventId}/queue-snapshot`, {
+        method: 'POST',
+        body: JSON.stringify({ djUserId }),
+      })
+    }, 3000)
+
+    return () => {
+      clearInterval(interval)
+    }
+  }, [eventId, djUserId, spotifyQueuePublic])
 
   useEffect(() => {
     const supabase = createClient()

@@ -29,5 +29,18 @@ export default async function RequestsPage({ params }: { params: Promise<{ event
     .filter((r): r is NonNullable<typeof r> => r !== null)
     .sort((a, b) => a.rank - b.rank)
 
-  return <QueueControl eventId={eventId} djUserId={userData.user.id} initialRequests={rankedRequests} />
+  const { data: eventSettings } = await supabase
+    .from('events')
+    .select('spotify_queue_public')
+    .eq('id', eventId)
+    .single()
+
+  return (
+    <QueueControl
+      eventId={eventId}
+      djUserId={userData.user.id}
+      initialRequests={rankedRequests}
+      spotifyQueuePublic={Boolean(eventSettings?.spotify_queue_public)}
+    />
+  )
 }
