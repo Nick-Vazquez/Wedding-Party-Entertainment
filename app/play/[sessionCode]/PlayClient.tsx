@@ -149,13 +149,20 @@ export default function PlayClient({
     <main>
       <h1>{currentQuestion.text}</h1>
       {currentQuestion.choices.map((choice, index) => (
-        <button key={index} onClick={() => submitAnswer(index)} disabled={selectedChoice !== null}>
+        <button
+          key={index}
+          onClick={() => submitAnswer(index)}
+          disabled={selectedChoice !== null || revealedChoiceIndex !== undefined}
+        >
           {choice}
         </button>
       ))}
       {selectedChoice !== null && revealedChoiceIndex === undefined && <p>Answer submitted!</p>}
-      {revealedChoiceIndex !== undefined && (
+      {revealedChoiceIndex !== undefined && selectedChoice !== null && (
         <p>{isCorrect ? 'Correct!' : 'Wrong!'} The correct answer was option {revealedChoiceIndex + 1}.</p>
+      )}
+      {revealedChoiceIndex !== undefined && selectedChoice === null && (
+        <p>You didn&apos;t answer this one — the correct answer was option {revealedChoiceIndex + 1}.</p>
       )}
       {submitError && <p>Couldn&apos;t submit, try again.</p>}
       <p><button onClick={changeTable}>Change table</button></p>
