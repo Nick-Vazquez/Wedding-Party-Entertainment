@@ -3,16 +3,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 
-type Question = { id: string; text: string; choices: string[] }
+type Question = { id: string; text: string; choices: string[]; revealedAt: string | null }
 type Table = { id: string; label: string }
 
+// I8: scope the localStorage key per event so a device that played a previous event
+// doesn't silently skip the table picker and attribute new answers to a table from a
+// different event.
+function tableStorageKey(eventId: string) {
+  return `tableId:${eventId}`
+}
+
 export default function PlayClient({
+  eventId,
   sessionId,
   initialStatus,
   initialCurrentQuestionId,
   questions,
   tables,
 }: {
+  eventId: string
   sessionId: string
   initialStatus: string
   initialCurrentQuestionId: string | null
@@ -20,12 +29,17 @@ export default function PlayClient({
   tables: Table[]
 }) {
   const [tableId, setTableId] = useState<string | null>(
-    () => (typeof window !== 'undefined' ? window.localStorage.getItem('tableId') : null)
+    () => (typeof window !== 'undefined' ? window.localStorage.getItem(tableStorageKey(eventId)) : null)
   )
   const [status, setStatus] = useState(initialStatus)
   const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null)
   const [submitError, setSubmitError] = useState(false)
+  // C2/I3: correct answers this browser has learned by asking the reveal-gated
+  // endpoint, keyed by questionId. Populated both for the live current question once
+  // it's revealed, and (on load/reload) for every question the server already told us
+  // was revealed via its persisted revealedAt — same pattern as DisplayClient.
+  const [revealedAnswers, setRevealedAnswers] = useState<Record<string, number>>({})
   const currentQuestionIdRef = useRef(currentQuestionId)
 
   useEffect(() => {
@@ -55,9 +69,43 @@ export default function PlayClient({
     }
   }, [sessionId])
 
+  function fetchCorrectAnswer(questionId: string) {
+    fetch(`/api/questions/${questionId}/correct-answer`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!data) return
+        setRevealedAnswers((prev) => ({ ...prev, [questionId]: data.correctChoiceIndex }))
+      })
+      .catch(() => {})
+  }
+
+  // I3: on load, recover the answer key for every question the server already knows
+  // was revealed (persisted revealedAt), so a guest who refreshes mid-event or joins
+  // late still sees correct/wrong for past reveals, not just the live one.
+  useEffect(() => {
+    questions.forEach((q) => {
+      if (q.revealedAt) fetchCorrectAnswer(q.id)
+    })
+    // Intentionally run once on mount — `questions` is a stable server-provided prop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // C2: fetch the correct answer for the live current question as soon as the DJ
+  // reveals it, so /play can show correct/wrong feedback, matching /display.
+  useEffect(() => {
+    if (status !== 'revealed' || !currentQuestionId) return
+    if (currentQuestionId in revealedAnswers) return
+    fetchCorrectAnswer(currentQuestionId)
+  }, [status, currentQuestionId, revealedAnswers])
+
   function joinTable(id: string) {
-    window.localStorage.setItem('tableId', id)
+    window.localStorage.setItem(tableStorageKey(eventId), id)
     setTableId(id)
+  }
+
+  function changeTable() {
+    window.localStorage.removeItem(tableStorageKey(eventId))
+    setTableId(null)
   }
 
   async function submitAnswer(choiceIndex: number) {
@@ -88,10 +136,14 @@ export default function PlayClient({
     )
   }
 
+  if (status === 'finished') return <main><p>Trivia is over. Thanks for playing!</p></main>
+
   const currentQuestion = questions.find((q) => q.id === currentQuestionId)
 
   if (status === 'pending' || !currentQuestion) return <main><p>Waiting for the DJ to start...</p></main>
-  if (status === 'finished') return <main><p>Trivia is over. Thanks for playing!</p></main>
+
+  const revealedChoiceIndex = status === 'revealed' ? revealedAnswers[currentQuestion.id] : undefined
+  const isCorrect = revealedChoiceIndex !== undefined && selectedChoice === revealedChoiceIndex
 
   return (
     <main>
@@ -101,8 +153,12 @@ export default function PlayClient({
           {choice}
         </button>
       ))}
-      {selectedChoice !== null && <p>Answer submitted!</p>}
+      {selectedChoice !== null && revealedChoiceIndex === undefined && <p>Answer submitted!</p>}
+      {revealedChoiceIndex !== undefined && (
+        <p>{isCorrect ? 'Correct!' : 'Wrong!'} The correct answer was option {revealedChoiceIndex + 1}.</p>
+      )}
       {submitError && <p>Couldn&apos;t submit, try again.</p>}
+      <p><button onClick={changeTable}>Change table</button></p>
     </main>
   )
 }

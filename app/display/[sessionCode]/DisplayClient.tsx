@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { computeLeaderboard } from '@/lib/domain/leaderboard'
 
-type Question = { id: string; text: string; choices: string[] }
+type Question = { id: string; text: string; choices: string[]; revealedAt: string | null }
 type Table = { id: string; label: string }
 type Answer = { tableId: string; questionId: string; choiceIndex: number }
 
@@ -76,6 +76,26 @@ export default function DisplayClient({
       cancelled = true
     }
   }, [status, currentQuestionId, revealedAnswers])
+
+  // I3: recover the answer key for every question the server already knows was
+  // revealed (persisted revealedAt) on load/reload — otherwise a display that
+  // reconnects after the live reveal event (TV reboot, browser refresh, re-opening
+  // the URL for the finale) has no way to recover past reveals and the leaderboard
+  // permanently shows every table at 0.
+  useEffect(() => {
+    questions.forEach((q) => {
+      if (!q.revealedAt) return
+      fetch(`/api/questions/${q.id}/correct-answer`)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!data) return
+          setRevealedAnswers((prev) => (q.id in prev ? prev : { ...prev, [q.id]: data.correctChoiceIndex }))
+        })
+        .catch(() => {})
+    })
+    // Intentionally run once on mount — `questions` is a stable server-provided prop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const currentQuestion = questions.find((q) => q.id === currentQuestionId)
   const tally = tables.map((t) => ({
