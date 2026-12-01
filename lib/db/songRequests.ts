@@ -72,3 +72,15 @@ export async function listPendingRequestsForEvent(eventId: string) {
     requestedAt: r.requested_at,
   }))
 }
+
+export async function acceptRequest(requestId: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.from('song_requests').update({ status: 'accepted' }).eq('id', requestId)
+  if (error) throw error
+}
+
+export async function rejectRequest(requestId: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.from('song_requests').update({ status: 'rejected' }).eq('id', requestId)
+  if (error) throw error
+}
