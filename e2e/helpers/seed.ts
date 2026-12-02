@@ -1,5 +1,6 @@
-// Shared e2e data-seeding/teardown primitives. Uses the service_role key to
-// bypass RLS entirely (same blast radius as scripts/seedEvent.ts's direct-pg
+// Shared e2e data-seeding/teardown primitives. Uses the secret key (the
+// non-JWT replacement for service_role, see supabase status -o env) to bypass
+// RLS entirely (same blast radius as scripts/seedEvent.ts's direct-pg
 // approach) so each test can stand up an isolated event/DJ/tables/guests
 // without going through the real DJ-auth or form flows. Never point this at
 // a production project.
@@ -14,10 +15,10 @@ function serviceClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   if (!url) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL')
 
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!serviceRoleKey) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY')
+  const secretKey = process.env.SUPABASE_SECRET_KEY
+  if (!secretKey) throw new Error('Missing SUPABASE_SECRET_KEY')
 
-  client = createClient(url, serviceRoleKey, {
+  client = createClient(url, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
   return client
