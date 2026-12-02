@@ -28,9 +28,26 @@ export default function QueueControl({
 }) {
   const [requests, setRequests] = useState<RankedRequest[]>(initialRequests)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
+  // Seeded from SSR, then kept live: a DJ flipping the toggle on mid-event without
+  // reloading this page must start the poller, or the display's mirror stays dead.
+  const [queuePublic, setQueuePublic] = useState(spotifyQueuePublic)
 
   useEffect(() => {
-    if (!spotifyQueuePublic) return
+    const supabase = createClient()
+    const channel = supabase
+      .channel(`event-settings-dj-${eventId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'events', filter: `id=eq.${eventId}` }, (payload) => {
+        setQueuePublic(Boolean((payload.new as { spotify_queue_public: boolean }).spotify_queue_public))
+      })
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [eventId])
+
+  useEffect(() => {
+    if (!queuePublic) return
 
     const interval = setInterval(async () => {
       try {
@@ -60,7 +77,7 @@ export default function QueueControl({
     return () => {
       clearInterval(interval)
     }
-  }, [eventId, djUserId, spotifyQueuePublic])
+  }, [eventId, djUserId, queuePublic])
 
   useEffect(() => {
     const supabase = createClient()
@@ -121,7 +138,7 @@ export default function QueueControl({
     setRowErrors((prev) => ({ ...prev, [request.id]: '' }))
     const response = await fetch(`/api/requests/${request.id}/accept`, {
       method: 'POST',
-      body: JSON.stringify({ djUserId, spotifyTrackId: request.spotifyTrackId }),
+      body: JSON.stringify({ spotifyTrackId: request.spotifyTrackId }),
     })
     if (!response.ok) {
       const body = await response.json().catch(() => ({}))
@@ -137,7 +154,10 @@ export default function QueueControl({
 
   async function reject(request: RankedRequest) {
     setRowErrors((prev) => ({ ...prev, [request.id]: '' }))
-    await fetch(`/api/requests/${request.id}/reject`, { method: 'POST' })
+    const response = await fetch(`/api/requests/${request.id}/reject`, { method: 'POST' })
+    if (!response.ok) {
+      setRowErrors((prev) => ({ ...prev, [request.id]: 'ERROR' }))
+    }
   }
 
   return (
@@ -160,7 +180,7 @@ export default function QueueControl({
                 <a href="/dj/spotify/connect">Reconnect Spotify</a>
               </p>
             )}
-            {rowErrors[request.id] === 'ERROR' && <p role="alert">Could not accept this request. Try again.</p>}
+            {rowErrors[request.id] === 'ERROR' && <p role="alert">Could not update this request. Try again.</p>}
           </li>
         ))}
       </ol>

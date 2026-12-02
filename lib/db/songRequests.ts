@@ -73,16 +73,45 @@ export async function listPendingRequestsForEvent(eventId: string) {
   }))
 }
 
+// Lets the accept/reject routes authorize the caller against the request's owning
+// event instead of trusting a djUserId supplied in the request body. Returns false
+// for an unknown requestId too, so a stale id is rejected rather than silently
+// no-op'ing.
+export async function requestBelongsToDj(requestId: string, djUserId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('song_requests')
+    .select('id, events!inner(dj_user_id)')
+    .eq('id', requestId)
+    .eq('events.dj_user_id', djUserId)
+    .maybeSingle()
+  if (error) throw error
+  return data !== null
+}
+
+// Both status transitions return whether they actually changed a row: RLS can
+// silently filter the update to zero rows, and reporting success for that hides
+// real bugs (e.g. a request the DJ no longer owns, or one already actioned).
 export async function acceptRequest(requestId: string) {
   const supabase = await createClient()
-  const { error } = await supabase.from('song_requests').update({ status: 'accepted' }).eq('id', requestId)
+  const { data, error } = await supabase
+    .from('song_requests')
+    .update({ status: 'accepted' })
+    .eq('id', requestId)
+    .select('id')
   if (error) throw error
+  return data.length > 0
 }
 
 export async function rejectRequest(requestId: string) {
   const supabase = await createClient()
-  const { error } = await supabase.from('song_requests').update({ status: 'rejected' }).eq('id', requestId)
+  const { data, error } = await supabase
+    .from('song_requests')
+    .update({ status: 'rejected' })
+    .eq('id', requestId)
+    .select('id')
   if (error) throw error
+  return data.length > 0
 }
 
 export async function markPlayedIfNowPlaying(eventId: string, spotifyTrackId: string) {
