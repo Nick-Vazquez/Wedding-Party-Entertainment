@@ -5,7 +5,15 @@ export async function searchTracks(
 ): Promise<Array<{ id: string; title: string; artist: string; albumArtUrl: string | null }>> {
   const url = `https://api.spotify.com/v1/search?type=track&limit=10&q=${encodeURIComponent(query)}`
   const response = await fetchImpl(url, { headers: { Authorization: `Bearer ${accessToken}` } })
-  if (!response.ok) throw new Error(`Spotify search failed: ${response.status}`)
+  if (!response.ok) {
+    const bodyText = await response.text().catch(() => '<unreadable body>')
+    console.error(`Spotify search failed: ${response.status} ${response.statusText}`, {
+      url,
+      headers: Object.fromEntries(response.headers.entries()),
+      body: bodyText,
+    })
+    throw new Error(`Spotify search failed: ${response.status} ${response.statusText} - ${bodyText}`)
+  }
   const body = await response.json()
   return body.tracks.items.map((track: any) => ({
     id: track.id,
