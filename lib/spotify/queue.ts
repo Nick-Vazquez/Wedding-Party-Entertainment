@@ -12,5 +12,18 @@ export async function readQueue(accessToken: string, fetchImpl: typeof fetch = f
     headers: { Authorization: `Bearer ${accessToken}` },
   })
   if (!response.ok) throw new Error(`Spotify queue read failed: ${response.status}`)
-  return mapQueueResponse(await response.json())
+
+  // Spotify answers 204 No Content when there is no active device, and in practice
+  // can answer 200 with an empty body. Either way there is nothing to parse, and an
+  // empty queue is the correct snapshot — not a poll failure.
+  if (response.status === 204) return mapQueueResponse({ currently_playing: null, queue: [] })
+
+  const body = await response.text()
+  if (!body.trim()) return mapQueueResponse({ currently_playing: null, queue: [] })
+
+  try {
+    return mapQueueResponse(JSON.parse(body))
+  } catch {
+    return mapQueueResponse({ currently_playing: null, queue: [] })
+  }
 }
