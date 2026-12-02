@@ -80,6 +80,7 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
       </form>
 
       <a href={`/dj/${eventId}/session`}>Start session</a>
+      <a href={`/dj/${eventId}/requests`}>Song requests</a>
     </main>
   )
 }

@@ -15,15 +15,28 @@ async function createEventAction(formData: FormData) {
   redirect('/dj')
 }
 
-export default async function DjDashboard() {
+export default async function DjDashboard({
+  searchParams,
+}: {
+  searchParams: Promise<{ spotify?: string }>
+}) {
   const supabase = await createClient()
   const { data: userData } = await supabase.auth.getUser()
   if (!userData.user) redirect('/dj/login')
 
   const events = await listEventsForDj(userData.user.id)
+  // The OAuth callback's only feedback channel is /dj?spotify=connected|error.
+  const { spotify } = await searchParams
 
   return (
     <main>
+      <h1>Spotify</h1>
+      {spotify === 'connected' && <p role="status">Spotify connected.</p>}
+      {spotify === 'error' && (
+        <p role="alert">Couldn&apos;t connect Spotify. Try again.</p>
+      )}
+      <p><a href="/dj/spotify/connect">Connect Spotify</a></p>
+
       <h1>Your events</h1>
       <form action={createEventAction}>
         <input name="name" placeholder="Event name" required />
