@@ -1,4 +1,11 @@
 import { defineConfig, devices } from '@playwright/test'
+import dotenv from 'dotenv'
+
+// The test runner process (unlike `next dev`/`next build`, which load env
+// files on their own) never gets .env.local unless something loads it here —
+// VS Code's Playwright extension spawns this process directly, bypassing
+// whatever a login shell's profile would otherwise export.
+dotenv.config({ path: '.env.local' })
 
 export default defineConfig({
   testDir: './e2e',
