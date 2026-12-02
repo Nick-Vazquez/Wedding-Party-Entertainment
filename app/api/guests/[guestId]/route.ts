@@ -2,8 +2,12 @@ import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { getGuestByIdForEvent } from '@/lib/db/guests'
 import { getTableById } from '@/lib/db/tables'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export async function GET(request: Request, { params }: { params: Promise<{ guestId: string }> }) {
   const { guestId } = await params
+  if (!UUID_RE.test(guestId)) return Response.json({ error: 'guest not found' }, { status: 404 })
+
   const url = new URL(request.url)
   const eventCode = url.searchParams.get('eventCode') ?? ''
 
