@@ -127,11 +127,15 @@ export default function PlayClient({
     return (
       <main>
         <h1>Pick your table</h1>
-        <ul>
-          {tables.map((t) => (
-            <li key={t.id}><button onClick={() => joinTable(t.id)}>{t.label}</button></li>
-          ))}
-        </ul>
+        {tables.length === 0 ? (
+          <p>No tables have been set up for this event yet. Ask your DJ to add tables, then refresh.</p>
+        ) : (
+          <ul>
+            {tables.map((t) => (
+              <li key={t.id}><button onClick={() => joinTable(t.id)}>{t.label}</button></li>
+            ))}
+          </ul>
+        )}
       </main>
     )
   }
@@ -140,7 +144,9 @@ export default function PlayClient({
 
   const currentQuestion = questions.find((q) => q.id === currentQuestionId)
 
-  if (status === 'pending' || !currentQuestion) return <main><p>Waiting for the DJ to start...</p></main>
+  if (status === 'pending' || !currentQuestion) {
+    return <main><p>You&apos;re in! Hang tight — the DJ will start the first question soon.</p></main>
+  }
 
   const revealedChoiceIndex = status === 'revealed' ? revealedAnswers[currentQuestion.id] : undefined
   const isCorrect = revealedChoiceIndex !== undefined && selectedChoice === revealedChoiceIndex

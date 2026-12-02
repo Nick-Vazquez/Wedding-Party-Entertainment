@@ -20,7 +20,7 @@ export default async function DisplayPage({ params }: { params: Promise<{ sessio
   const tables = await listTablesForEvent(event.id)
 
   if (!session) {
-    return <main><p>Waiting for the DJ to start...</p></main>
+    return <main><p>This event hasn&apos;t started yet. Ask your DJ to open session control.</p></main>
   }
 
   // C1: read from the questions_public view, which structurally cannot return

@@ -27,6 +27,7 @@ export default function SessionControl({
   const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
   const [answers, setAnswers] = useState<Answer[]>([])
   const [actionError, setActionError] = useState<string | null>(null)
+  const [pendingAction, setPendingAction] = useState<'next' | 'reveal' | null>(null)
 
   useEffect(() => {
     const supabase = createClient()
@@ -76,17 +77,29 @@ export default function SessionControl({
   }))
 
   async function next() {
+    if (pendingAction) return
     setActionError(null)
-    const response = await fetch(`/api/sessions/${sessionId}/advance`, { method: 'POST', body: JSON.stringify({ eventId }) })
-    // I5: the route can fail (e.g. an expired DJ session cookie means the update
-    // matched zero rows under RLS) — surface that instead of silently no-opping.
-    if (!response.ok) setActionError('Could not advance to the next question. Try again.')
+    setPendingAction('next')
+    try {
+      const response = await fetch(`/api/sessions/${sessionId}/advance`, { method: 'POST', body: JSON.stringify({ eventId }) })
+      // I5: the route can fail (e.g. an expired DJ session cookie means the update
+      // matched zero rows under RLS) — surface that instead of silently no-opping.
+      if (!response.ok) setActionError('Could not advance to the next question. Try again.')
+    } finally {
+      setPendingAction(null)
+    }
   }
 
   async function reveal() {
+    if (pendingAction) return
     setActionError(null)
-    const response = await fetch(`/api/sessions/${sessionId}/reveal`, { method: 'POST' })
-    if (!response.ok) setActionError('Could not reveal the answer. Try again.')
+    setPendingAction('reveal')
+    try {
+      const response = await fetch(`/api/sessions/${sessionId}/reveal`, { method: 'POST' })
+      if (!response.ok) setActionError('Could not reveal the answer. Try again.')
+    } finally {
+      setPendingAction(null)
+    }
   }
 
   return (
@@ -94,8 +107,12 @@ export default function SessionControl({
       <h1>Session: {status}</h1>
       {currentQuestion && <p>Current question: {currentQuestion.text}</p>}
       {/* I1: a stray click after the round ends must not restart the quiz from Q1. */}
-      <button onClick={next} disabled={status === 'finished'}>Next question</button>
-      <button onClick={reveal} disabled={!currentQuestion}>Reveal</button>
+      <button onClick={next} disabled={status === 'finished' || pendingAction !== null}>
+        {pendingAction === 'next' ? 'Advancing…' : 'Next question'}
+      </button>
+      <button onClick={reveal} disabled={!currentQuestion || pendingAction !== null}>
+        {pendingAction === 'reveal' ? 'Revealing…' : 'Reveal'}
+      </button>
       {actionError && <p role="alert">{actionError}</p>}
       <p>Tables: {tables.map((t) => t.label).join(', ')}</p>
       {currentQuestion && (
