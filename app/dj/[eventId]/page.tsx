@@ -7,8 +7,15 @@ import { redirect } from 'next/navigation'
 
 export const instant = false
 
-export default async function EventDetail({ params }: { params: Promise<{ eventId: string }> }) {
+export default async function EventDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ eventId: string }>
+  searchParams: Promise<{ saved?: string }>
+}) {
   const { eventId } = await params
+  const { saved } = await searchParams
 
   // I6: this page (and the session-control page) previously had no auth check at
   // all, and questions here include correct_choice_index — anyone who learned or
@@ -33,7 +40,7 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
   async function addTableAction(formData: FormData) {
     'use server'
     await createTable(eventId, String(formData.get('label') ?? ''))
-    redirect(`/dj/${eventId}`)
+    redirect(`/dj/${eventId}?saved=table`)
   }
 
   async function addQuestionAction(formData: FormData) {
@@ -43,18 +50,19 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
     const correctChoiceIndex = Number(formData.get('correctChoiceIndex') ?? 0)
     const currentQuestions = await listQuestionsForEvent(eventId)
     await createQuestion(eventId, currentQuestions.length, text, choices, correctChoiceIndex)
-    redirect(`/dj/${eventId}`)
+    redirect(`/dj/${eventId}?saved=question`)
   }
 
   async function setSpotifyQueuePublicAction(formData: FormData) {
     'use server'
     await setSpotifyQueuePublic(eventId, formData.get('spotifyQueuePublic') === 'on')
-    redirect(`/dj/${eventId}`)
+    redirect(`/dj/${eventId}?saved=spotify`)
   }
 
   return (
     <main>
       <h1>Spotify queue</h1>
+      {saved === 'spotify' && <p role="status">Saved.</p>}
       <form action={setSpotifyQueuePublicAction}>
         <label>
           <input type="checkbox" name="spotifyQueuePublic" defaultChecked={spotifyQueuePublic} />
@@ -64,6 +72,7 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
       </form>
 
       <h1>Tables</h1>
+      {saved === 'table' && <p role="status">Table added.</p>}
       <ul>{tables.map((t) => <li key={t.id}>{t.label}</li>)}</ul>
       <form action={addTableAction}>
         <input name="label" placeholder="Table label" required />
@@ -71,6 +80,7 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
       </form>
 
       <h1>Questions</h1>
+      {saved === 'question' && <p role="status">Question added.</p>}
       <ol>{questions.map((q) => <li key={q.id}>{q.text}</li>)}</ol>
       <form action={addQuestionAction}>
         <input name="text" placeholder="Question text" required />

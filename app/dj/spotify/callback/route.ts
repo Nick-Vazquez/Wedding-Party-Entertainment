@@ -6,9 +6,13 @@ export async function GET(request: Request) {
   const url = new URL(request.url)
   const code = url.searchParams.get('code')
   const djUserId = url.searchParams.get('state')
-  if (!code || !djUserId) redirect('/dj?spotify=error')
+  if (!code || !djUserId) redirect('/dj?spotify=error&reason=missing_params')
 
-  const tokens = await exchangeCodeForTokens(code)
-  await saveTokens(djUserId, tokens.accessToken, tokens.refreshToken, tokens.expiresAt)
+  try {
+    const tokens = await exchangeCodeForTokens(code)
+    await saveTokens(djUserId, tokens.accessToken, tokens.refreshToken, tokens.expiresAt)
+  } catch {
+    redirect('/dj?spotify=error&reason=exchange_failed')
+  }
   redirect('/dj?spotify=connected')
 }
