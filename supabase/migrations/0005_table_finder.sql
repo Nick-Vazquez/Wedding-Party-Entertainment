@@ -1,4 +1,4 @@
--- supabase/migrations/0004_table_finder.sql
+-- supabase/migrations/0005_table_finder.sql
 create extension if not exists pg_trgm;
 
 alter table tables add column floorplan_url text;

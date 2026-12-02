@@ -1,4 +1,4 @@
--- supabase/migrations/0006_realtime_song_request_tables.sql
+-- supabase/migrations/0007_realtime_song_request_tables.sql
 -- The public-read policy on `events` is already added by
 -- 0004_public_reads_events.sql. This migration only extends the
 -- supabase_realtime publication to cover `events` (needed for the
