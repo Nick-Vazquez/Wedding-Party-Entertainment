@@ -1,6 +1,12 @@
 import { createClient } from '@/lib/supabase/serverClient'
 import { createEvent, listEventsForDj } from '@/lib/db/events'
 import { redirect } from 'next/navigation'
+import Link from 'next/link'
+import { Card } from '@/components/ui/card'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Button } from '@/components/ui/button'
 
 export const instant = false
 
@@ -34,29 +40,48 @@ export default async function DjDashboard({
   const { spotify, reason, created } = await searchParams
 
   return (
-    <main>
-      <h1>Spotify</h1>
-      {spotify === 'connected' && <p role="status">Spotify connected.</p>}
-      {spotify === 'error' && (
-        <p role="alert">
-          {spotifyErrorReasons[reason ?? ''] ?? "Couldn't connect Spotify. Try again."}
+    <main className="flex flex-col gap-6 p-4">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-lg font-semibold">Spotify</h1>
+        {spotify === 'connected' && (
+          <Alert>
+            <AlertDescription>Spotify connected.</AlertDescription>
+          </Alert>
+        )}
+        {spotify === 'error' && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {spotifyErrorReasons[reason ?? ''] ?? "Couldn't connect Spotify. Try again."}
+            </AlertDescription>
+          </Alert>
+        )}
+        <p>
+          <Link href="/dj/spotify/connect">Connect Spotify</Link>
         </p>
-      )}
-      <p><a href="/dj/spotify/connect">Connect Spotify</a></p>
+      </div>
 
-      <h1>Your events</h1>
-      {created === '1' && <p role="status">Event created.</p>}
-      <form action={createEventAction}>
-        <input name="name" placeholder="Event name" required />
-        <button type="submit">Create event</button>
-      </form>
-      <ul>
-        {events.map((e) => (
-          <li key={e.id}>
-            <a href={`/dj/${e.id}`}>{e.name}</a> — code {e.joinCode}
-          </li>
-        ))}
-      </ul>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-lg font-semibold">Your events</h1>
+        {created === '1' && (
+          <Alert>
+            <AlertDescription>Event created.</AlertDescription>
+          </Alert>
+        )}
+        <form action={createEventAction} className="flex items-end gap-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="name">Event name</Label>
+            <Input id="name" name="name" placeholder="Event name" required />
+          </div>
+          <Button type="submit">Create event</Button>
+        </form>
+        <div className="flex flex-col gap-2">
+          {events.map((e) => (
+            <Card key={e.id} className="p-3">
+              <Link href={`/dj/${e.id}`}>{e.name}</Link> — code {e.joinCode}
+            </Card>
+          ))}
+        </div>
+      </div>
     </main>
   )
 }

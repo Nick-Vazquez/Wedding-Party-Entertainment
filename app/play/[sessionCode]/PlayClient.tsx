@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
+import { TablePicker } from '@/components/TablePicker'
+import { ChoiceButtons } from '@/components/ChoiceButtons'
+import { Button } from '@/components/ui/button'
 
 type Question = { id: string; text: string; choices: string[]; revealedAt: string | null }
 type Table = { id: string; label: string }
@@ -125,53 +128,66 @@ export default function PlayClient({
 
   if (!tableId) {
     return (
-      <main>
-        <h1>Pick your table</h1>
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <h1 className="text-xl font-semibold">Pick your table</h1>
         {tables.length === 0 ? (
-          <p>No tables have been set up for this event yet. Ask your DJ to add tables, then refresh.</p>
+          <p className="text-sm text-muted-foreground">
+            No tables have been set up for this event yet. Ask your DJ to add tables, then refresh.
+          </p>
         ) : (
-          <ul>
-            {tables.map((t) => (
-              <li key={t.id}><button onClick={() => joinTable(t.id)}>{t.label}</button></li>
-            ))}
-          </ul>
+          <TablePicker tables={tables} onPick={joinTable} />
         )}
       </main>
     )
   }
 
-  if (status === 'finished') return <main><p>Trivia is over. Thanks for playing!</p></main>
+  if (status === 'finished')
+    return (
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <p className="text-sm text-muted-foreground">Trivia is over. Thanks for playing!</p>
+      </main>
+    )
 
   const currentQuestion = questions.find((q) => q.id === currentQuestionId)
 
-  if (status === 'pending' || !currentQuestion) {
-    return <main><p>You&apos;re in! Hang tight — the DJ will start the first question soon.</p></main>
-  }
+  if (status === 'pending' || !currentQuestion)
+    return (
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <p className="text-sm text-muted-foreground">
+          You&apos;re in! Hang tight — the DJ will start the first question soon.
+        </p>
+      </main>
+    )
 
   const revealedChoiceIndex = status === 'revealed' ? revealedAnswers[currentQuestion.id] : undefined
   const isCorrect = revealedChoiceIndex !== undefined && selectedChoice === revealedChoiceIndex
 
   return (
-    <main>
-      <h1>{currentQuestion.text}</h1>
-      {currentQuestion.choices.map((choice, index) => (
-        <button
-          key={index}
-          onClick={() => submitAnswer(index)}
-          disabled={selectedChoice !== null || revealedChoiceIndex !== undefined}
-        >
-          {choice}
-        </button>
-      ))}
-      {selectedChoice !== null && revealedChoiceIndex === undefined && <p>Answer submitted!</p>}
+    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <h1 className="text-xl font-semibold">{currentQuestion.text}</h1>
+      <ChoiceButtons
+        choices={currentQuestion.choices}
+        selectedIndex={selectedChoice}
+        revealedIndex={revealedChoiceIndex}
+        onSelect={submitAnswer}
+      />
+      {selectedChoice !== null && revealedChoiceIndex === undefined && (
+        <p className="text-sm text-muted-foreground">Answer submitted!</p>
+      )}
       {revealedChoiceIndex !== undefined && selectedChoice !== null && (
-        <p>{isCorrect ? 'Correct!' : 'Wrong!'} The correct answer was option {revealedChoiceIndex + 1}.</p>
+        <p className="text-sm font-medium">
+          {isCorrect ? 'Correct!' : 'Wrong!'} The correct answer was option {revealedChoiceIndex + 1}.
+        </p>
       )}
       {revealedChoiceIndex !== undefined && selectedChoice === null && (
-        <p>You didn&apos;t answer this one — the correct answer was option {revealedChoiceIndex + 1}.</p>
+        <p className="text-sm text-muted-foreground">
+          You didn&apos;t answer this one — the correct answer was option {revealedChoiceIndex + 1}.
+        </p>
       )}
-      {submitError && <p>Couldn&apos;t submit, try again.</p>}
-      <p><button onClick={changeTable}>Change table</button></p>
+      {submitError && <p className="text-sm text-destructive">Couldn&apos;t submit, try again.</p>}
+      <Button variant="outline" onClick={changeTable} className="self-start">
+        Change table
+      </Button>
     </main>
   )
 }

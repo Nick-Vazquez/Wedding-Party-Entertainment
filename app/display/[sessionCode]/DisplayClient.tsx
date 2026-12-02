@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { computeLeaderboard } from '@/lib/domain/leaderboard'
+import { AnswerTally } from '@/components/AnswerTally'
+import { Leaderboard } from '@/components/Leaderboard'
 
 type Question = { id: string; text: string; choices: string[]; revealedAt: string | null }
 type Table = { id: string; label: string }
@@ -132,23 +134,25 @@ export default function DisplayClient({
   const revealedChoiceIndex = currentQuestionId ? revealedAnswers[currentQuestionId] : undefined
 
   return (
-    <main>
-      {status === 'pending' && <p>Get ready...</p>}
+    <main className="min-h-screen bg-background p-12">
+      {status === 'pending' && <p className="text-4xl font-semibold">Get ready...</p>}
       {currentQuestion && status !== 'finished' && (
         <>
-          <h1>{currentQuestion.text}</h1>
-          <p>{tally.filter((t) => t.hasAnswered).length} / {tally.length} tables have answered</p>
+          <h1 className="text-5xl font-bold tracking-tight">{currentQuestion.text}</h1>
+          <div className="mt-8">
+            <AnswerTally tally={tally} size="display" />
+          </div>
           {status === 'revealed' && revealedChoiceIndex !== undefined && (
-            <p>Correct answer: option {revealedChoiceIndex + 1}</p>
+            <p className="mt-6 text-4xl font-bold text-primary">
+              Correct answer: option {revealedChoiceIndex + 1}
+            </p>
           )}
         </>
       )}
-      <h2>Leaderboard</h2>
-      <ol>
-        {leaderboard.map((row) => (
-          <li key={row.tableId}>#{row.rank} {row.label} — {row.correctCount}</li>
-        ))}
-      </ol>
+      <h2 className="mt-12 text-4xl font-bold tracking-tight">Leaderboard</h2>
+      <div className="mt-4">
+        <Leaderboard rows={leaderboard} size="display" />
+      </div>
     </main>
   )
 }

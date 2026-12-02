@@ -3,21 +3,16 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { rankRequests } from '@/lib/domain/requestRanking'
+import { TablePicker } from '@/components/TablePicker'
+import { RequestList } from '@/components/RequestList'
+import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import type { RankedRequest } from '@/components/RequestRow'
 
 type Table = { id: string; label: string }
 type Track = { id: string; title: string; artist: string; albumArtUrl: string | null }
 type Vote = { requestId: string; tableId: string }
-
-type RankedRequest = {
-  id: string
-  spotifyTrackId: string
-  title: string
-  artist: string
-  albumArtUrl: string | null
-  requestedAt: string
-  voteCount: number
-  rank: number
-}
 
 // I8: scope the localStorage key per event so a device that requested songs at a
 // previous event doesn't silently skip the table picker and attribute new requests
@@ -173,13 +168,9 @@ export default function RequestsPlayClient({
 
   if (!tableId) {
     return (
-      <main>
-        <h1>Pick your table</h1>
-        <ul>
-          {tables.map((t) => (
-            <li key={t.id}><button onClick={() => joinTable(t.id)}>{t.label}</button></li>
-          ))}
-        </ul>
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <h1 className="text-xl font-semibold">Pick your table</h1>
+        <TablePicker tables={tables} onPick={joinTable} />
       </main>
     )
   }
@@ -187,51 +178,65 @@ export default function RequestsPlayClient({
   const votedRequestIds = new Set(votes.filter((v) => v.tableId === tableId).map((v) => v.requestId))
 
   return (
-    <main>
-      <h1>Request a song</h1>
-      <form onSubmit={search}>
-        <input
+    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <h1 className="text-xl font-semibold">Request a song</h1>
+      <form onSubmit={search} className="flex gap-2">
+        <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search for a song..."
         />
-        <button type="submit" disabled={searching}>Search</button>
+        <Button type="submit" disabled={searching}>
+          Search
+        </Button>
       </form>
-      {searchError && <p>Couldn&apos;t search, try again.</p>}
-      <ul>
+      {searchError && <p className="text-sm text-destructive">Couldn&apos;t search, try again.</p>}
+      <div className="flex flex-col gap-2">
         {results.map((track) => (
-          <li key={track.id}>
-            {track.albumArtUrl && <img src={track.albumArtUrl} alt="" width={40} height={40} />}
-            {track.title} &mdash; {track.artist}{' '}
-            <button onClick={() => requestTrack(track)}>
-              {submittedTrackId === track.id ? 'Requested!' : 'Request'}
-            </button>
-          </li>
+          <Card key={track.id} className="p-3">
+            <div className="flex items-center gap-3">
+              {track.albumArtUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={track.albumArtUrl} alt="" className="size-10 rounded-md object-cover" />
+              )}
+              <div className="flex-1 overflow-hidden">
+                <p className="truncate text-sm font-medium">
+                  {track.title} — {track.artist}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant={submittedTrackId === track.id ? 'secondary' : 'default'}
+                onClick={() => requestTrack(track)}
+              >
+                {submittedTrackId === track.id ? 'Requested!' : 'Request'}
+              </Button>
+            </div>
+          </Card>
         ))}
-      </ul>
-      {submitError && <p>Couldn&apos;t submit your request, try again.</p>}
+      </div>
+      {submitError && <p className="text-sm text-destructive">Couldn&apos;t submit your request, try again.</p>}
 
-      <h2>Up for request</h2>
-      {requests.length === 0 ? (
-        <p>No requests yet — be the first.</p>
-      ) : (
-        <ol>
-          {requests.map((request) => {
-            const alreadyVoted = votedRequestIds.has(request.id)
-            return (
-              <li key={request.id}>
-                #{request.rank} {request.title} &mdash; {request.artist} ({request.voteCount} votes){' '}
-                <button onClick={() => upvote(request)} disabled={alreadyVoted}>
-                  {alreadyVoted ? 'Upvoted' : 'Upvote'}
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-      {voteError && <p>Couldn&apos;t register your vote, try again.</p>}
+      <h2 className="text-lg font-semibold">Up for request</h2>
+      <RequestList
+        requests={requests}
+        emptyMessage="No requests yet — be the first."
+        renderActions={(request) => (
+          <Button
+            size="sm"
+            variant={votedRequestIds.has(request.id) ? 'secondary' : 'default'}
+            onClick={() => upvote(request)}
+            disabled={votedRequestIds.has(request.id)}
+          >
+            {votedRequestIds.has(request.id) ? 'Upvoted' : 'Upvote'}
+          </Button>
+        )}
+      />
+      {voteError && <p className="text-sm text-destructive">Couldn&apos;t register your vote, try again.</p>}
 
-      <p><button onClick={changeTable}>Change table</button></p>
+      <Button variant="outline" onClick={changeTable} className="self-start">
+        Change table
+      </Button>
     </main>
   )
 }

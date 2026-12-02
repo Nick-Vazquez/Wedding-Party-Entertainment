@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { resolveCachedGuest, type CachedGuest } from '@/lib/domain/guestIdentity'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 
 type Match = { id: string; name: string; tableId: string | null; tableLabel: string | null; similarity: number }
 type Result = { guestName: string; tableLabel: string | null; floorplanUrl: string | null }
@@ -85,35 +88,67 @@ export default function FindClient({ eventCode }: { eventCode: string }) {
     setMatches([])
   }
 
-  if (!staleChecked) return <main><p>Loading...</p></main>
+  if (!staleChecked)
+    return (
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <p className="text-sm text-muted-foreground">Loading...</p>
+      </main>
+    )
 
   if (cached && result) {
     return (
-      <main>
-        <h1>{result.guestName}</h1>
-        {result.tableLabel ? <p>Table: {result.tableLabel}</p> : <p>No table assigned yet.</p>}
-        {result.tableLabel && (result.floorplanUrl
-          ? <img src={result.floorplanUrl} alt={`${result.tableLabel} floorplan`} />
-          : <p>Map coming soon.</p>)}
-        <button onClick={searchAnotherName}>Not you? Search another name</button>
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <Card className="gap-3 p-4">
+          <h1 className="text-xl font-semibold">{result.guestName}</h1>
+          {result.tableLabel ? (
+            <p className="text-sm">Table: {result.tableLabel}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">No table assigned yet.</p>
+          )}
+          {result.tableLabel && (result.floorplanUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={result.floorplanUrl}
+              alt={`${result.tableLabel} floorplan`}
+              className="w-full rounded-md"
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">Map coming soon.</p>
+          ))}
+        </Card>
+        <Button variant="outline" onClick={searchAnotherName} className="self-start">
+          Not you? Search another name
+        </Button>
       </main>
     )
   }
 
   return (
-    <main>
-      <h1>Find your table</h1>
-      {checkError && <p>Couldn&apos;t reach the server, try again.</p>}
-      <input value={query} onChange={(e) => handleQueryChange(e.target.value)} placeholder="Type your name" />
-      <ul>
+    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <h1 className="text-xl font-semibold">Find your table</h1>
+      {checkError && <p className="text-sm text-destructive">Couldn&apos;t reach the server, try again.</p>}
+      <Input
+        value={query}
+        onChange={(e) => handleQueryChange(e.target.value)}
+        placeholder="Type your name"
+      />
+      <div className="flex flex-col gap-2">
         {matches.map((m) => (
-          <li key={m.id}>
-            <button onClick={() => pickMatch(m)}>{m.name} — {m.tableLabel ?? 'unassigned'}</button>
-          </li>
+          <Card key={m.id} className="p-0">
+            <Button
+              variant="ghost"
+              onClick={() => pickMatch(m)}
+              className="h-auto w-full justify-start px-3 py-2 text-left"
+            >
+              {m.name} — {m.tableLabel ?? 'unassigned'}
+            </Button>
+          </Card>
         ))}
-      </ul>
-      {searchError && <p>Couldn&apos;t reach the server, try again.</p>}
-      {!searchError && query.trim().length >= 2 && matches.length === 0 && <p>No match, try again.</p>}
+      </div>
+      {searchError && <p className="text-sm text-destructive">Couldn&apos;t reach the server, try again.</p>}
+      {!searchError && query.trim().length >= 2 && matches.length === 0 && (
+        <p className="text-sm text-muted-foreground">No match, try again.</p>
+      )}
     </main>
   )
 }

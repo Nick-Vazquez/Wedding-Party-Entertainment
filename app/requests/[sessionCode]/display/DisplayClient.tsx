@@ -3,17 +3,8 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { rankRequests } from '@/lib/domain/requestRanking'
-
-type RankedRequest = {
-  id: string
-  spotifyTrackId: string
-  title: string
-  artist: string
-  albumArtUrl: string | null
-  requestedAt: string
-  voteCount: number
-  rank: number
-}
+import { RequestList } from '@/components/RequestList'
+import type { RankedRequest } from '@/components/RequestRow'
 
 type Track = { title?: string; artist?: string; albumArtUrl?: string | null } & Record<string, unknown>
 
@@ -152,32 +143,32 @@ export default function DisplayClient({
   }, [eventId, spotifyQueuePublic])
 
   return (
-    <main>
+    <main className="min-h-screen bg-background p-12">
       {spotifyQueuePublic && (
-        <section>
-          <h2>Now Playing</h2>
+        <section className="mb-12">
+          <h2 className="text-4xl font-bold tracking-tight">Now Playing</h2>
           {nowPlaying ? (
-            <p>{nowPlaying.title} — {nowPlaying.artist}</p>
+            <p className="mt-3 text-3xl font-medium">
+              {nowPlaying.title} — {nowPlaying.artist}
+            </p>
           ) : (
-            <p>Nothing playing right now.</p>
+            <p className="mt-3 text-3xl font-medium text-muted-foreground">Nothing playing right now.</p>
           )}
-          <h2>Up Next</h2>
-          <ol>
+          <h2 className="mt-8 text-4xl font-bold tracking-tight">Up Next</h2>
+          <ol className="mt-3 space-y-2">
             {queue.map((track, index) => (
-              <li key={index}>{track.title} — {track.artist}</li>
+              <li key={index} className="text-2xl">
+                {track.title} — {track.artist}
+              </li>
             ))}
           </ol>
         </section>
       )}
 
-      <h1>Song requests</h1>
-      <ol>
-        {requests.map((request) => (
-          <li key={request.id}>
-            #{request.rank} {request.title} — {request.artist} ({request.voteCount} votes)
-          </li>
-        ))}
-      </ol>
+      <h1 className="text-5xl font-bold tracking-tight">Song requests</h1>
+      <div className="mt-6">
+        <RequestList requests={requests} size="display" />
+      </div>
     </main>
   )
 }

@@ -1,5 +1,3 @@
-import styles from "./page.module.css";
-
 export default async function Home({
   searchParams,
 }: {
@@ -12,16 +10,16 @@ export default async function Home({
   const { code } = await searchParams;
 
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <h1>DJ Live Trivia</h1>
+    <div className="flex flex-col items-center justify-center min-h-screen bg-background">
+      <main className="w-full max-w-3xl px-6 py-12 sm:px-14 sm:py-28 flex flex-col items-start">
+        <h1 className="text-3xl font-semibold tracking-tight">DJ Live Trivia</h1>
         {code && (
-          <p role="alert">
+          <p role="alert" className="text-destructive">
             Sign-in didn&apos;t go through. Please{" "}
             <a href="/dj/login">try the magic link again</a>.
           </p>
         )}
-        <p>
+        <p className="text-muted-foreground">
           DJs: <a href="/dj">manage your events</a>. Guests: scan the table QR
           code or go to <code>/event/</code> plus the session code your DJ gave
           you.

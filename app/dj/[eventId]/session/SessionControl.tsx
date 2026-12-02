@@ -3,6 +3,10 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { computeLeaderboard } from '@/lib/domain/leaderboard'
+import { AnswerTally } from '@/components/AnswerTally'
+import { Leaderboard } from '@/components/Leaderboard'
+import { Button } from '@/components/ui/button'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 type Question = { id: string; order: number; text: string; choices: string[]; correctChoiceIndex: number }
 type Table = { id: string; label: string }
@@ -103,37 +107,32 @@ export default function SessionControl({
   }
 
   return (
-    <main>
-      <h1>Session: {status}</h1>
+    <main className="flex flex-col gap-4 p-4">
+      <h1 className="text-lg font-semibold">Session: {status}</h1>
       {currentQuestion && <p>Current question: {currentQuestion.text}</p>}
       {/* I1: a stray click after the round ends must not restart the quiz from Q1. */}
-      <button onClick={next} disabled={status === 'finished' || pendingAction !== null}>
-        {pendingAction === 'next' ? 'Advancing…' : 'Next question'}
-      </button>
-      <button onClick={reveal} disabled={!currentQuestion || pendingAction !== null}>
-        {pendingAction === 'reveal' ? 'Revealing…' : 'Reveal'}
-      </button>
-      {actionError && <p role="alert">{actionError}</p>}
+      <div className="flex items-center gap-2">
+        <Button onClick={next} disabled={status === 'finished' || pendingAction !== null}>
+          {pendingAction === 'next' ? 'Advancing…' : 'Next question'}
+        </Button>
+        <Button variant="outline" onClick={reveal} disabled={!currentQuestion || pendingAction !== null}>
+          {pendingAction === 'reveal' ? 'Revealing…' : 'Reveal'}
+        </Button>
+      </div>
+      {actionError && (
+        <Alert variant="destructive">
+          <AlertDescription>{actionError}</AlertDescription>
+        </Alert>
+      )}
       <p>Tables: {tables.map((t) => t.label).join(', ')}</p>
       {currentQuestion && (
         <>
-          <h2>Table answers</h2>
-          <p>{tally.filter((t) => t.hasAnswered).length} / {tally.length} tables have answered</p>
-          <ul>
-            {tally.map((t) => (
-              <li key={t.label}>{t.label}: {t.hasAnswered ? 'answered' : 'not yet'}</li>
-            ))}
-          </ul>
+          <h2 className="text-base font-semibold">Table answers</h2>
+          <AnswerTally tally={tally} />
         </>
       )}
-      <h2>Leaderboard</h2>
-      <ol>
-        {leaderboard.map((entry) => (
-          <li key={entry.tableId}>
-            #{entry.rank} {entry.label} — {entry.correctCount} correct
-          </li>
-        ))}
-      </ol>
+      <h2 className="text-base font-semibold">Leaderboard</h2>
+      <Leaderboard rows={leaderboard} />
     </main>
   )
 }

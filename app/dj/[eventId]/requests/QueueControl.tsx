@@ -3,17 +3,10 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { rankRequests } from '@/lib/domain/requestRanking'
-
-type RankedRequest = {
-  id: string
-  spotifyTrackId: string
-  title: string
-  artist: string
-  albumArtUrl: string | null
-  requestedAt: string
-  voteCount: number
-  rank: number
-}
+import { RequestList } from '@/components/RequestList'
+import { RowAlert } from '@/components/RowAlert'
+import { Button } from '@/components/ui/button'
+import type { RankedRequest } from '@/components/RequestRow'
 
 export default function QueueControl({
   eventId,
@@ -161,29 +154,21 @@ export default function QueueControl({
   }
 
   return (
-    <main>
-      <h1>Song requests</h1>
-      {rowErrors._poll === 'RECONNECT_SPOTIFY' && (
-        <p role="alert">
-          <a href="/dj/spotify/connect">Reconnect Spotify</a>
-        </p>
-      )}
-      <ol>
-        {requests.map((request) => (
-          <li key={request.id}>
-            #{request.rank} {request.title} — {request.artist} ({request.voteCount} votes)
-            <button onClick={() => accept(request)}>Accept</button>
-            <button onClick={() => reject(request)}>Reject</button>
-            {rowErrors[request.id] === 'NO_ACTIVE_DEVICE' && <p role="alert">Start playback on a device first</p>}
-            {rowErrors[request.id] === 'RECONNECT_SPOTIFY' && (
-              <p role="alert">
-                <a href="/dj/spotify/connect">Reconnect Spotify</a>
-              </p>
-            )}
-            {rowErrors[request.id] === 'ERROR' && <p role="alert">Could not update this request. Try again.</p>}
-          </li>
-        ))}
-      </ol>
+    <main className="flex flex-col gap-4 p-4">
+      <h1 className="text-lg font-semibold">Song requests</h1>
+      {rowErrors._poll === 'RECONNECT_SPOTIFY' && <RowAlert kind="RECONNECT_SPOTIFY" />}
+      <RequestList
+        requests={requests}
+        rowAlerts={rowErrors}
+        renderActions={(r) => (
+          <>
+            <Button onClick={() => accept(r)}>Accept</Button>
+            <Button variant="outline" onClick={() => reject(r)}>
+              Reject
+            </Button>
+          </>
+        )}
+      />
     </main>
   )
 }
