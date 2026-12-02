@@ -1,7 +1,8 @@
 import { Suspense } from 'react'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 
-async function EventHub({ sessionCode }: { sessionCode: string }) {
+async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }) {
+  const { sessionCode } = await params
   const event = await getEventByJoinCode(sessionCode)
 
   if (!event) {
@@ -20,12 +21,10 @@ async function EventHub({ sessionCode }: { sessionCode: string }) {
   )
 }
 
-export default async function EventHubPage({ params }: { params: Promise<{ sessionCode: string }> }) {
-  const { sessionCode } = await params
-
+export default function EventHubPage({ params }: { params: Promise<{ sessionCode: string }> }) {
   return (
     <Suspense fallback={<main><p>Loading...</p></main>}>
-      <EventHub sessionCode={sessionCode} />
+      <EventHub params={params} />
     </Suspense>
   )
 }
