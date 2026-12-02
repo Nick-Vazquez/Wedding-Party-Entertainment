@@ -29,6 +29,7 @@ export type SeededEvent = {
   eventId: string
   joinCode: string
   djUserId: string
+  djEmail: string
   tables: SeededTable[]
 }
 
@@ -73,7 +74,7 @@ export async function seedEvent(opts: { tableCount?: number } = {}): Promise<See
     tables.push({ id: tableData.id, label: tableData.label })
   }
 
-  return { eventId: eventData.id, joinCode: eventData.join_code, djUserId, tables }
+  return { eventId: eventData.id, joinCode: eventData.join_code, djUserId, djEmail: email, tables }
 }
 
 // Deletes the event (cascades to tables/guests/questions/sessions/answers/
