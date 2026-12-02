@@ -1,4 +1,4 @@
--- supabase/migrations/0004_song_requests.sql
+-- supabase/migrations/0005_song_requests.sql
 alter table events add column spotify_queue_public boolean not null default false;
 
 create table dj_spotify_tokens (

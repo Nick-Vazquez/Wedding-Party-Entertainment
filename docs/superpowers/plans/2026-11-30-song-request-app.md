@@ -21,7 +21,7 @@
 - No in-Spotify queue remove/reorder — Spotify's API has no such endpoint for anyone, so none is attempted.
 - Fixed 3-second poll interval for the Spotify queue mirror — no adaptive backoff in v1.
 - Node 20+, npm, Supabase CLI (`supabase`) for local dev DB — same as the trivia app.
-- This plan assumes the trivia app's `0001_init.sql`, `0002_enable_realtime.sql`, and `0003_question_privacy_and_reveal_state.sql` migrations are already applied (specifically `events` with `dj_user_id`/`join_code`, and `tables`); this plan's migration is `0004_song_requests.sql`, additive only.
+- This plan assumes the trivia app's `0001_init.sql`, `0002_enable_realtime.sql`, `0003_question_privacy_and_reveal_state.sql`, and `0004_public_reads_events.sql` migrations are already applied (specifically `events` with `dj_user_id`/`join_code`, and `tables`); this plan's migration is `0005_song_requests.sql`, additive only.
 - Every `/dj/[eventId]/*` page must redirect unauthenticated viewers to `/dj/login` **and** redirect non-owners to `/dj` — `getEventById(eventId)` then `if (!event || event.djUserId !== userData.user.id) redirect('/dj')` — matching the existing guard on `app/dj/[eventId]/page.tsx` and `app/dj/[eventId]/session/page.tsx` (added there after a real gap: those pages originally rendered for any logged-in DJ, not just the owner).
 
 ## Review Focus
@@ -57,7 +57,7 @@ lib/db/requestVotes.ts           # request_votes CRUD against Supabase
 lib/db/spotifyQueueSnapshot.ts   # spotify_queue_snapshot upsert/read against Supabase
 lib/db/eventsSpotifySettings.ts  # events.spotify_queue_public read/toggle against Supabase
 lib/db/eventsByJoinCode.ts       # MODIFY existing: extend select to dj_user_id, spotify_queue_public
-supabase/migrations/0004_song_requests.sql
+supabase/migrations/0005_song_requests.sql
 app/dj/[eventId]/page.tsx                   # MODIFY existing: add Spotify connect + public-queue toggle
 app/dj/[eventId]/requests/page.tsx          # live ranked request queue: accept/reject
 app/dj/[eventId]/requests/QueueControl.tsx
@@ -79,7 +79,7 @@ app/api/dj/[eventId]/queue-snapshot/route.ts
 ### Task 1: Database migration (song requests schema)
 
 **Files:**
-- Create: `supabase/migrations/0004_song_requests.sql`
+- Create: `supabase/migrations/0005_song_requests.sql`
 
 **Interfaces:**
 - Produces: `events.spotify_queue_public` column; tables `dj_spotify_tokens`, `song_requests`, `request_votes`, `spotify_queue_snapshot` — available to every later task's `lib/db/*.ts` queries.
@@ -88,7 +88,7 @@ app/api/dj/[eventId]/queue-snapshot/route.ts
 - [ ] **Step 1: Write the migration**
 
 ```sql
--- supabase/migrations/0004_song_requests.sql
+-- supabase/migrations/0005_song_requests.sql
 alter table events add column spotify_queue_public boolean not null default false;
 
 create table dj_spotify_tokens (
@@ -148,7 +148,7 @@ create policy "dj writes own queue snapshot" on spotify_queue_snapshot for all
 - [ ] **Step 2: Apply the migration locally**
 
 Run: `supabase db reset`
-Expected: migrations `0001`–`0004` all apply with no errors; output lists `Applying migration 0004_song_requests.sql...` last.
+Expected: migrations `0001`–`0005` all apply with no errors; output lists `Applying migration 0005_song_requests.sql...` last.
 
 - [ ] **Step 3: Verify schema**
 
@@ -158,7 +158,7 @@ Expected: output shows the `status` check constraint and the partial unique inde
 - [ ] **Step 4: Commit**
 
 ```bash
-git add supabase/migrations/0004_song_requests.sql
+git add supabase/migrations/0005_song_requests.sql
 git commit -m "feat: add song request schema and RLS policies"
 ```
 
