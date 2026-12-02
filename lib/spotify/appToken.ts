@@ -23,7 +23,14 @@ export async function getAppToken(deps?: { fetchImpl?: typeof fetch; now?: () =>
     body: 'grant_type=client_credentials',
   })
 
-  if (!response.ok) throw new Error(`Spotify auth failed: ${response.status}`)
+  if (!response.ok) {
+    const bodyText = await response.text().catch(() => '<unreadable body>')
+    console.error(`Spotify auth failed: ${response.status} ${response.statusText}`, {
+      headers: Object.fromEntries(response.headers.entries()),
+      body: bodyText,
+    })
+    throw new Error(`Spotify auth failed: ${response.status} ${response.statusText} - ${bodyText}`)
+  }
 
   const body = (await response.json()) as { access_token: string; expires_in: number }
   cached = {

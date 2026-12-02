@@ -45,4 +45,15 @@ describe('getAppToken', () => {
     expect(second).toBe('token-2')
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
+
+  it('includes the response body in the thrown error on a non-ok response', async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ error: 'server_error', error_description: 'upstream dependency unavailable' }), {
+        status: 503,
+      })
+    )
+
+    await expect(getAppToken({ fetchImpl })).rejects.toThrow(/503/)
+    await expect(getAppToken({ fetchImpl })).rejects.toThrow(/upstream dependency unavailable/)
+  })
 })
