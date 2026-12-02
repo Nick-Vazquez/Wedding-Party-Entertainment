@@ -23,7 +23,8 @@ export default async function Home({
         )}
         <p>
           DJs: <a href="/dj">manage your events</a>. Guests: scan the table QR
-          code or enter the session code your DJ gave you at <code>/play</code>.
+          code or go to <code>/event/</code> plus the session code your DJ gave
+          you.
         </p>
       </main>
     </div>
