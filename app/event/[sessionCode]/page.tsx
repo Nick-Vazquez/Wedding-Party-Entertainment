@@ -1,29 +1,52 @@
 import { Suspense } from 'react'
+import Link from 'next/link'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
+import { Card } from '@/components/ui/card'
 
 async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params
   const event = await getEventByJoinCode(sessionCode)
 
   if (!event) {
-    return <main><p>Session not found. Check the code and try again.</p></main>
+    return (
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <p className="text-sm text-muted-foreground">Session not found. Check the code and try again.</p>
+      </main>
+    )
   }
 
+  const links = [
+    { href: `/play/${sessionCode}`, label: 'Play trivia' },
+    { href: `/requests/${sessionCode}`, label: 'Request a song' },
+    { href: `/display/${sessionCode}`, label: 'Live display' },
+    { href: `/find/${sessionCode}`, label: 'Find your table' },
+  ]
+
   return (
-    <main>
-      <h1>Code {sessionCode.toUpperCase()}</h1>
-      <ul>
-        <li><a href={`/play/${sessionCode}`}>Play trivia</a></li>
-        <li><a href={`/requests/${sessionCode}`}>Request a song</a></li>
-        <li><a href={`/display/${sessionCode}`}>Live display</a></li>
-      </ul>
+    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <h1 className="text-xl font-semibold">Code {sessionCode.toUpperCase()}</h1>
+      <div className="flex flex-col gap-2">
+        {links.map((link) => (
+          <Card key={link.href} className="p-0">
+            <Link href={link.href} className="block p-3">
+              {link.label}
+            </Link>
+          </Card>
+        ))}
+      </div>
     </main>
   )
 }
 
 export default function EventHubPage({ params }: { params: Promise<{ sessionCode: string }> }) {
   return (
-    <Suspense fallback={<main><p>Loading...</p></main>}>
+    <Suspense
+      fallback={
+        <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+          <p className="text-sm text-muted-foreground">Loading...</p>
+        </main>
+      }
+    >
       <EventHub params={params} />
     </Suspense>
   )
