@@ -916,6 +916,7 @@ git commit -m "feat: add sessions data layer and DJ live session control"
 
 **Files:**
 - Create: `lib/db/answers.ts`
+- Create: `lib/client/participantIdentity.ts`
 - Create: `app/play/[sessionCode]/page.tsx`
 - Create: `app/play/[sessionCode]/PlayClient.tsx`
 - Create: `app/api/answers/route.ts`
@@ -923,7 +924,7 @@ git commit -m "feat: add sessions data layer and DJ live session control"
 
 **Interfaces:**
 - Consumes: `createClient()` from Task 3, `listTablesForEvent()` from Task 4, `getOrCreateSession()` from Task 6.
-- Produces: `upsertAnswer(sessionId: string, questionId: string, tableId: string, choiceIndex: number): Promise<void>`, `getEventByJoinCode(joinCode: string): Promise<{ id: string } | null>` — relied on by Task 9 (display page resolves the same join code).
+- Produces: `upsertAnswer(sessionId: string, questionId: string, tableId: string, choiceIndex: number): Promise<void>`, `getEventByJoinCode(joinCode: string): Promise<{ id: string } | null>` — relied on by Task 9 (display page resolves the same join code). `getStoredIdentity(): ParticipantIdentity | null`, `storeIdentity(identity: ParticipantIdentity): void`, `clearIdentity(): void`, where `type ParticipantIdentity = { tableId: string }` — isolates how a guest's identity persists across page loads from `PlayClient`'s render logic, so a future `guestId` field (event-scoped guest naming/matching, see follow-up plan) can be added to this one module and its type without touching gameplay rendering.
 
 - [ ] **Step 1: Write the failing test for the upsert conflict target**
 
@@ -966,7 +967,40 @@ export async function getEventByJoinCode(joinCode: string) {
 }
 ```
 
-- [ ] **Step 4: Add the guest play page and its client component**
+- [ ] **Step 4: Add the participant identity module**
+
+This is the seam for the future event-scoped guest model (guest names themselves, gets matched against the event's guest list, then finds their table). Keeping it as a standalone pure-ish module now — rather than inline `localStorage` calls in `PlayClient` — means that work later only touches this file and its type, not the gameplay rendering below.
+
+```ts
+// lib/client/participantIdentity.ts
+const STORAGE_KEY = 'participantIdentity'
+
+export type ParticipantIdentity = {
+  tableId: string
+  // guestId?: string — added when event-scoped guest naming/matching lands
+}
+
+export function getStoredIdentity(): ParticipantIdentity | null {
+  if (typeof window === 'undefined') return null
+  const raw = window.localStorage.getItem(STORAGE_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as ParticipantIdentity
+  } catch {
+    return null
+  }
+}
+
+export function storeIdentity(identity: ParticipantIdentity): void {
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(identity))
+}
+
+export function clearIdentity(): void {
+  window.localStorage.removeItem(STORAGE_KEY)
+}
+```
+
+- [ ] **Step 5: Add the guest play page and its client component**
 
 ```tsx
 // app/play/[sessionCode]/page.tsx
@@ -1006,6 +1040,7 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
+import { getStoredIdentity, storeIdentity } from '@/lib/client/participantIdentity'
 
 type Question = { id: string; text: string; choices: string[] }
 type Table = { id: string; label: string }
@@ -1023,9 +1058,7 @@ export default function PlayClient({
   questions: Question[]
   tables: Table[]
 }) {
-  const [tableId, setTableId] = useState<string | null>(
-    () => (typeof window !== 'undefined' ? window.localStorage.getItem('tableId') : null)
-  )
+  const [tableId, setTableId] = useState<string | null>(() => getStoredIdentity()?.tableId ?? null)
   const [status, setStatus] = useState(initialStatus)
   const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null)
@@ -1047,7 +1080,7 @@ export default function PlayClient({
   }, [sessionId])
 
   function joinTable(id: string) {
-    window.localStorage.setItem('tableId', id)
+    storeIdentity({ tableId: id })
     setTableId(id)
   }
 
@@ -1092,7 +1125,7 @@ export default function PlayClient({
 }
 ```
 
-- [ ] **Step 5: Add the API route and manually verify the upsert**
+- [ ] **Step 6: Add the API route and manually verify the upsert**
 
 ```ts
 // app/api/answers/route.ts
@@ -1108,11 +1141,11 @@ export async function POST(request: Request) {
 Run `npm run dev`, open `/play/<joinCode>` in two browser tabs, pick the **same table** in both, submit different answers from each tab for the same question.
 Expected: `select * from answers` shows exactly one row for that `(session_id, question_id, table_id)` with the choice from whichever tab submitted last — confirms the Review Focus scenario "second guest at same table answers after the first."
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add lib/db/answers.ts lib/db/eventsByJoinCode.ts "app/play/[sessionCode]" app/api/answers
-git commit -m "feat: add answers data layer and guest play page"
+git add lib/db/answers.ts lib/db/eventsByJoinCode.ts lib/client/participantIdentity.ts "app/play/[sessionCode]" app/api/answers
+git commit -m "feat: add answers data layer, participant identity module, and guest play page"
 ```
 
 ---
