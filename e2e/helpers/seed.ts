@@ -1,0 +1,135 @@
+// Shared e2e data-seeding/teardown primitives. Uses the service_role key to
+// bypass RLS entirely (same blast radius as scripts/seedEvent.ts's direct-pg
+// approach) so each test can stand up an isolated event/DJ/tables/guests
+// without going through the real DJ-auth or form flows. Never point this at
+// a production project.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { generateJoinCode } from '../../lib/domain/joinCode'
+
+let client: SupabaseClient | undefined
+
+function serviceClient(): SupabaseClient {
+  if (client) return client
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  if (!url) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL')
+
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!serviceRoleKey) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY')
+
+  client = createClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+  return client
+}
+
+export type SeededTable = { id: string; label: string }
+
+export type SeededEvent = {
+  eventId: string
+  joinCode: string
+  djUserId: string
+  tables: SeededTable[]
+}
+
+export type SeededQuestion = {
+  id: string
+  order: number
+  choices: string[]
+  correctChoiceIndex: number
+}
+
+// Creates a fresh DJ auth user + event + N tables, all isolated to this test.
+// Pass teardownEvent(result) in an afterEach/finally to remove every trace.
+export async function seedEvent(opts: { tableCount?: number } = {}): Promise<SeededEvent> {
+  const supabase = serviceClient()
+  const tableCount = opts.tableCount ?? 2
+
+  const email = `e2e-dj-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`
+  const { data: userData, error: userError } = await supabase.auth.admin.createUser({
+    email,
+    email_confirm: true,
+  })
+  if (userError) throw userError
+  const djUserId = userData.user.id
+
+  const joinCode = generateJoinCode()
+  const { data: eventData, error: eventError } = await supabase
+    .from('events')
+    .insert({ name: `e2e event ${joinCode}`, dj_user_id: djUserId, join_code: joinCode })
+    .select('id, join_code')
+    .single()
+  if (eventError) throw eventError
+
+  const tables: SeededTable[] = []
+  for (let i = 0; i < tableCount; i++) {
+    const label = `Table ${i + 1}`
+    const { data: tableData, error: tableError } = await supabase
+      .from('tables')
+      .insert({ event_id: eventData.id, label })
+      .select('id, label')
+      .single()
+    if (tableError) throw tableError
+    tables.push({ id: tableData.id, label: tableData.label })
+  }
+
+  return { eventId: eventData.id, joinCode: eventData.join_code, djUserId, tables }
+}
+
+// Deletes the event (cascades to tables/guests/questions/sessions/answers/
+// song_requests/request_votes) then the auth user. Order matters: events.dj_user_id
+// has no ON DELETE clause, so deleting the user first while the event still
+// references it would fail.
+export async function teardownEvent(seeded: { eventId: string; djUserId: string }): Promise<void> {
+  const supabase = serviceClient()
+
+  const { error: eventError } = await supabase.from('events').delete().eq('id', seeded.eventId)
+  if (eventError) throw eventError
+
+  const { error: userError } = await supabase.auth.admin.deleteUser(seeded.djUserId)
+  if (userError) throw userError
+}
+
+export async function seedGuest(eventId: string, name: string, tableId: string | null = null): Promise<{ id: string }> {
+  const supabase = serviceClient()
+  const { data, error } = await supabase
+    .from('guests')
+    .insert({ event_id: eventId, name, table_id: tableId })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function seedQuestion(
+  eventId: string,
+  order: number,
+  text: string,
+  choices: string[],
+  correctChoiceIndex: number
+): Promise<SeededQuestion> {
+  const supabase = serviceClient()
+  const { data, error } = await supabase
+    .from('questions')
+    .insert({ event_id: eventId, order, text, choices, correct_choice_index: correctChoiceIndex })
+    .select('id, order, choices, correct_choice_index')
+    .single()
+  if (error) throw error
+  return { id: data.id, order: data.order, choices: data.choices, correctChoiceIndex: data.correct_choice_index }
+}
+
+// Convenience for tests exercising the duplicate-request race directly against
+// the DB layer rather than through two concurrent HTTP calls.
+export async function seedSongRequest(
+  eventId: string,
+  track: { id: string; title: string; artist: string }
+): Promise<{ id: string }> {
+  const supabase = serviceClient()
+  const { data, error } = await supabase
+    .from('song_requests')
+    .insert({ event_id: eventId, spotify_track_id: track.id, title: track.title, artist: track.artist })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
