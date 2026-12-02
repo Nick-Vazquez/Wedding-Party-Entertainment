@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "seed:event": "tsx scripts/seedEvent.ts"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
@@ -30,6 +32,7 @@
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1"
   }
 }
