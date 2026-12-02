@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    serverActions: {
+      // Default is 1MB; real floorplan photos/screenshots routinely run 2-8MB.
+      bodySizeLimit: '8mb',
+    },
+  },
 };
 
 export default nextConfig;

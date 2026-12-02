@@ -42,8 +42,20 @@ export default async function EventDetail({ params }: { params: Promise<{ eventI
   async function uploadFloorplanAction(formData: FormData) {
     'use server'
     const tableId = String(formData.get('tableId') ?? '')
-    const file = formData.get('file') as File
-    const url = await uploadFloorplan(file)
+    const file = formData.get('file')
+    // The `required` attribute on the file input is only enforced client-side;
+    // a direct form submission (or a client that skips it) can still land here
+    // with no file at all.
+    if (!(file instanceof File) || file.size === 0) {
+      throw new Error('Please choose a floorplan image to upload.')
+    }
+    const MAX_FLOORPLAN_BYTES = 8 * 1024 * 1024
+    if (file.size > MAX_FLOORPLAN_BYTES) {
+      throw new Error('Floorplan image is too large (max 8MB).')
+    }
+    // userData.user is already verified non-null above (redirect otherwise);
+    // reuse it instead of a second auth.getUser() round trip.
+    const url = await uploadFloorplan(file, userData.user!.id)
     await updateTableFloorplanUrl(tableId, url)
     redirect(`/dj/${eventId}`)
   }
