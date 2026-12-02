@@ -3,6 +3,7 @@
 // so it must never run against a production project.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { faker } from '@faker-js/faker'
+import dotenv from 'dotenv'
 import { generateJoinCode } from '../lib/domain/joinCode'
 
 function arg(name: string): string | undefined {
@@ -10,6 +11,13 @@ function arg(name: string): string | undefined {
   const found = process.argv.find((a) => a.startsWith(prefix))
   return found?.slice(prefix.length)
 }
+
+// Which project gets seeded is determined entirely by which env file is
+// loaded — point --env-file at whichever one holds the target project's
+// NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (e.g. .env.local for
+// remote, a separate .env.local.dev for a local `supabase start` instance).
+const ENV_FILE = arg('env-file') ?? '.env.local'
+dotenv.config({ path: ENV_FILE })
 
 const TABLE_COUNT = Number(arg('tables') ?? 10)
 const QUESTION_COUNT = Number(arg('questions') ?? 8)
@@ -21,6 +29,7 @@ async function main() {
   if (!url) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL')
   if (!serviceKey) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY (service_role key from Supabase project settings)')
 
+  console.log(`Using ${ENV_FILE} -> ${url}`)
   const supabase = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
 
   const djUserId = await resolveDjUser(supabase, DJ_EMAIL)
