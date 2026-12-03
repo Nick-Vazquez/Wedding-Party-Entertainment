@@ -1,5 +1,11 @@
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 
+// This route reads uncached, request-scoped data (getEventByJoinCode() calls
+// cookies() via the Supabase server client) on every request, so it cannot be
+// prerendered under cacheComponents. `instant = false` opts it into Next's
+// "blocking route" rendering mode instead of requiring a Suspense boundary.
+export const instant = false
+
 export default async function EventHubPage({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params
   const event = await getEventByJoinCode(sessionCode)

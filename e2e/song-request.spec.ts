@@ -22,6 +22,15 @@ function uniqueTrack(label: string) {
   }
 }
 
+// RequestRow (components/RequestRow.tsx) renders the title/artist and the vote
+// count as two separate <p> siblings inside a [data-slot="card"] container —
+// not one text node — so a single getByText(/title.*votes/) regex can never
+// match. Scope to the card, then assert the vote-count paragraph within it
+// (format is "N votes", no parentheses).
+function requestCard(locatorRoot: import('@playwright/test').Page, title: string) {
+  return locatorRoot.locator('[data-slot="card"]').filter({ hasText: title })
+}
+
 // Looks up the seeded DJ's email so we can log in as the same auth user that
 // owns the seeded event (seedEvent only returns the djUserId, not the email it
 // generated). Built inline here rather than added to e2e/helpers/seed.ts since
@@ -56,7 +65,7 @@ test('guest requests a track, another table upvotes it, DJ rejects it off the pe
     data: { eventId: seededEvent.eventId, tableId: seededEvent.tables[0].id, track },
   })
 
-  await expect(page.getByText(new RegExp(`${track.title}.*\\(1 votes\\)`))).toBeVisible()
+  await expect(requestCard(page, track.title).getByText('1 votes', { exact: true })).toBeVisible()
 
   // Guest B, at a different table, upvotes the same track.
   const guestBContext = await browser.newContext()
@@ -64,12 +73,12 @@ test('guest requests a track, another table upvotes it, DJ rejects it off the pe
   await guestBPage.goto(`/requests/${seededEvent.joinCode}`)
   await guestBPage.getByRole('button', { name: seededEvent.tables[1].label }).click()
 
-  await expect(guestBPage.getByText(new RegExp(`${track.title}.*\\(1 votes\\)`))).toBeVisible()
+  await expect(requestCard(guestBPage, track.title).getByText('1 votes', { exact: true })).toBeVisible()
   await guestBPage.getByRole('button', { name: 'Upvote' }).click()
   await expect(guestBPage.getByRole('button', { name: 'Upvoted' })).toBeVisible()
 
   // Guest A's page should see the vote count bump via Realtime too.
-  await expect(page.getByText(new RegExp(`${track.title}.*\\(2 votes\\)`))).toBeVisible()
+  await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
 
   // DJ logs in (magic link, reusing the dj-login.spec.ts pattern) as the auth
   // user that actually owns this seeded event, then rejects the request.
@@ -90,12 +99,12 @@ test('guest requests a track, another table upvotes it, DJ rejects it off the pe
   await expect(djPage).toHaveURL(/\/dj$/)
 
   await djPage.goto(`/dj/${seededEvent.eventId}/requests`)
-  await expect(djPage.getByText(new RegExp(`${track.title}.*\\(2 votes\\)`))).toBeVisible()
+  await expect(requestCard(djPage, track.title).getByText('2 votes', { exact: true })).toBeVisible()
   await djPage.getByRole('button', { name: 'Reject' }).click()
 
   // Rejected requests move out of status='pending', so guest A's Realtime
   // refetch should drop it from the pending list.
-  await expect(page.getByText(track.title)).toHaveCount(0)
+  await expect(requestCard(page, track.title)).toHaveCount(0)
 
   await guestBContext.close()
   await djContext.close()
@@ -123,8 +132,8 @@ test('two concurrent requests for the same track from different tables collapse 
   await page.getByRole('button', { name: seededEvent.tables[0].label }).click()
 
   // Exactly one row for the track, with both tables' votes counted on it.
-  await expect(page.getByText(track.title)).toHaveCount(1)
-  await expect(page.getByText(new RegExp(`${track.title}.*\\(2 votes\\)`))).toBeVisible()
+  await expect(requestCard(page, track.title)).toHaveCount(1)
+  await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
 })
 
 test('voting twice from the same table only counts once', async ({ page, seededEvent }) => {
@@ -149,5 +158,5 @@ test('voting twice from the same table only counts once', async ({ page, seededE
   // Table 0's implicit vote (from creating the request) + table 1's single
   // deduped vote = 2, not 3 — request_votes' (request_id, table_id) upsert
   // with ignoreDuplicates swallows table 1's second POST as a no-op.
-  await expect(page.getByText(new RegExp(`${track.title}.*\\(2 votes\\)`))).toBeVisible()
+  await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
 })
