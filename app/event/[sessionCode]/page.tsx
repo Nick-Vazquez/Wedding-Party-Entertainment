@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { Card } from '@/components/ui/card'
+import GuestGate from './GuestGate'
 
 async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params
@@ -37,6 +38,7 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
           <span className="text-sm text-muted-foreground">Code {sessionCode.toUpperCase()}</span>
         </div>
       </div>
+      <GuestGate eventCode={sessionCode} />
       <div className="flex flex-col gap-2">
         {links.map((link) => (
           <Card key={link.href} className="p-0">
