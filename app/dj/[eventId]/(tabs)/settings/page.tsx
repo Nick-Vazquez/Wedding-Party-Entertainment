@@ -3,7 +3,7 @@ import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
 import { getEnabledApps, setEnabledApps, type AppKey } from '@/lib/db/eventApps'
 import { uploadFloorplan } from '@/lib/storage/floorplans'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
-import { updateEventLogoUrl } from '@/lib/db/events'
+import { updateEventLogoUrl, updateEventQrLogoUrl } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
@@ -83,6 +83,21 @@ export default async function SettingsPage({
     const url = await uploadEventLogo(file, userId)
     await updateEventLogoUrl(eventId, url)
     redirect(`/dj/${eventId}/settings?saved=logo`)
+  }
+
+  async function uploadQrLogoAction(formData: FormData) {
+    'use server'
+    const file = formData.get('file')
+    if (!(file instanceof File) || file.size === 0) {
+      throw new Error('Please choose a logo image to upload.')
+    }
+    const MAX_LOGO_BYTES = 4 * 1024 * 1024
+    if (file.size > MAX_LOGO_BYTES) {
+      throw new Error('Logo image is too large (max 4MB).')
+    }
+    const url = await uploadEventLogo(file, userId)
+    await updateEventQrLogoUrl(eventId, url)
+    redirect(`/dj/${eventId}/settings?saved=qrlogo`)
   }
 
   async function setEnabledAppsAction(formData: FormData) {
@@ -170,7 +185,12 @@ export default async function SettingsPage({
         <CardContent className="flex flex-col gap-3">
           {saved === 'logo' && (
             <Alert>
-              <AlertDescription>Saved.</AlertDescription>
+              <AlertDescription>Header logo saved.</AlertDescription>
+            </Alert>
+          )}
+          {saved === 'qrlogo' && (
+            <Alert>
+              <AlertDescription>QR logo saved.</AlertDescription>
             </Alert>
           )}
           <img src={`/api/dj/${eventId}/qrcode?format=svg`} alt="Event QR code" width={200} height={200} />
@@ -182,11 +202,24 @@ export default async function SettingsPage({
               <Button type="button" variant="outline">Download SVG</Button>
             </a>
           </div>
-          {event.logoUrl && <img src={event.logoUrl} alt="Event logo" width={80} />}
-          <form action={uploadLogoAction} className="flex items-center gap-2">
-            <Input type="file" name="file" accept="image/png,image/jpeg,image/webp" required className="h-auto" />
-            <Button type="submit" variant="outline">Upload logo</Button>
-          </form>
+
+          <div className="flex flex-col gap-2">
+            <Label>QR logo (overrides the header logo on the QR only)</Label>
+            {event.qrLogoUrl && <img src={event.qrLogoUrl} alt="QR logo" width={80} />}
+            <form action={uploadQrLogoAction} className="flex items-center gap-2">
+              <Input type="file" name="file" accept="image/png,image/jpeg,image/webp" required className="h-auto" />
+              <Button type="submit" variant="outline">Upload QR logo</Button>
+            </form>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Header logo</Label>
+            {event.logoUrl && <img src={event.logoUrl} alt="Event logo" width={80} />}
+            <form action={uploadLogoAction} className="flex items-center gap-2">
+              <Input type="file" name="file" accept="image/png,image/jpeg,image/webp" required className="h-auto" />
+              <Button type="submit" variant="outline">Upload header logo</Button>
+            </form>
+          </div>
         </CardContent>
       </Card>
 

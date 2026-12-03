@@ -20,9 +20,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
 
   const origin = new URL(request.url).origin
   const targetUrl = `${origin}/event/${event.joinCode}`
+  const logoUrl = event.qrLogoUrl ?? event.logoUrl ?? undefined
 
   if (format === 'svg') {
-    const svg = await buildQrSvg(targetUrl, event.logoUrl ?? undefined)
+    const svg = await buildQrSvg(targetUrl, logoUrl)
     return new Response(svg, {
       headers: {
         'Content-Type': 'image/svg+xml',
@@ -32,7 +33,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
     })
   }
 
-  const png = await buildQrPng(targetUrl, event.logoUrl ?? undefined)
+  const png = await buildQrPng(targetUrl, logoUrl)
   return new Response(new Uint8Array(png), {
     headers: {
       'Content-Type': 'image/png',
