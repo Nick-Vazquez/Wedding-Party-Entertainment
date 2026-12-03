@@ -1,3 +1,8 @@
+// Reads searchParams (the stray ?code= check below) during render, which
+// cacheComponents refuses to prerender without this — same fix already
+// applied to the other dynamic routes in this app.
+export const instant = false;
+
 export default async function Home({
   searchParams,
 }: {
