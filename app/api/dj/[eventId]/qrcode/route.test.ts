@@ -8,6 +8,8 @@ vi.mock('@/lib/db/events', () => ({
     djUserId: 'dj-1',
     logoUrl: null,
     qrLogoUrl: null,
+    subtitle: null,
+    eventDate: null,
   })),
 }))
 
@@ -49,6 +51,8 @@ describe('GET /api/dj/[eventId]/qrcode', () => {
       djUserId: 'dj-1',
       logoUrl: 'https://example.test/header-logo.png',
       qrLogoUrl: 'https://example.test/qr-logo.png',
+      subtitle: null,
+      eventDate: null,
     })
 
     await GET(makeRequest('svg'), { params: Promise.resolve({ eventId: 'event-1' }) })
@@ -67,6 +71,8 @@ describe('GET /api/dj/[eventId]/qrcode', () => {
       djUserId: 'dj-1',
       logoUrl: 'https://example.test/header-logo.png',
       qrLogoUrl: null,
+      subtitle: null,
+      eventDate: null,
     })
 
     await GET(makeRequest('svg'), { params: Promise.resolve({ eventId: 'event-1' }) })
