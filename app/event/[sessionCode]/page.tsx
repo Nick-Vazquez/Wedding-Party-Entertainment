@@ -16,8 +16,12 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
   }
 
   const links = [
-    { href: `/play/${sessionCode}`, label: 'Play trivia' },
-    { href: `/requests/${sessionCode}`, label: 'Request a song' },
+    ...(event.enabledApps.includes('trivia')
+      ? [{ href: `/play/${sessionCode}`, label: 'Play trivia' }]
+      : []),
+    ...(event.enabledApps.includes('song_requests')
+      ? [{ href: `/requests/${sessionCode}`, label: 'Request a song' }]
+      : []),
     { href: `/display/${sessionCode}`, label: 'Live display' },
     { href: `/find/${sessionCode}`, label: 'Find your table' },
   ]

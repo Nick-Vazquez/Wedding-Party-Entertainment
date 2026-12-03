@@ -1,0 +1,186 @@
+import { createTable, listTablesForEvent, updateTableFloorplanUrl } from '@/lib/db/tables'
+import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
+import { getEnabledApps, setEnabledApps, type AppKey } from '@/lib/db/eventApps'
+import { uploadFloorplan } from '@/lib/storage/floorplans'
+import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+
+export const instant = false
+
+export default async function SettingsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ eventId: string }>
+  searchParams: Promise<{ saved?: string }>
+}) {
+  const { eventId } = await params
+  const { saved } = await searchParams
+
+  const { userId, supabase } = await requireDjOwnedEvent(eventId)
+
+  const tables = await listTablesForEvent(eventId)
+  const enabledApps = await getEnabledApps(eventId)
+
+  const { data: eventSettings } = await supabase
+    .from('events')
+    .select('spotify_queue_public')
+    .eq('id', eventId)
+    .single()
+  const spotifyQueuePublic = Boolean(eventSettings?.spotify_queue_public)
+
+  async function setSpotifyQueuePublicAction(formData: FormData) {
+    'use server'
+    await setSpotifyQueuePublic(eventId, formData.get('spotifyQueuePublic') === 'on')
+    redirect(`/dj/${eventId}/settings?saved=spotify`)
+  }
+
+  async function addTableAction(formData: FormData) {
+    'use server'
+    await createTable(eventId, String(formData.get('label') ?? ''))
+    redirect(`/dj/${eventId}/settings?saved=table`)
+  }
+
+  async function uploadFloorplanAction(formData: FormData) {
+    'use server'
+    const tableId = String(formData.get('tableId') ?? '')
+    const file = formData.get('file')
+    // The `required` attribute on the file input is only enforced client-side;
+    // a direct form submission (or a client that skips it) can still land here
+    // with no file at all.
+    if (!(file instanceof File) || file.size === 0) {
+      throw new Error('Please choose a floorplan image to upload.')
+    }
+    const MAX_FLOORPLAN_BYTES = 8 * 1024 * 1024
+    if (file.size > MAX_FLOORPLAN_BYTES) {
+      throw new Error('Floorplan image is too large (max 8MB).')
+    }
+    // userId is already verified non-null above (redirect otherwise);
+    // reuse it instead of a second auth.getUser() round trip.
+    const url = await uploadFloorplan(file, userId)
+    await updateTableFloorplanUrl(tableId, url)
+    redirect(`/dj/${eventId}/settings`)
+  }
+
+  async function setEnabledAppsAction(formData: FormData) {
+    'use server'
+    const rawApps = formData.getAll('apps')
+    const apps = rawApps.filter((a): a is AppKey => a === 'trivia' || a === 'song_requests')
+    await setEnabledApps(eventId, apps)
+    // The redirect below is to the same pathname, just a different ?saved=
+    // query param — the App Router does not re-render ancestor layout
+    // segments on a navigation that only changes searchParams, so the
+    // (tabs)/layout.tsx tab nav (which independently calls getEnabledApps)
+    // would otherwise keep showing the pre-mutation tab list until a manual
+    // reload. Force that layout segment to refetch.
+    revalidatePath('/dj/[eventId]', 'layout')
+    redirect(`/dj/${eventId}/settings?saved=apps`)
+  }
+
+  return (
+    <main className="flex flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Apps</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'apps' && (
+            <Alert>
+              <AlertDescription>Saved.</AlertDescription>
+            </Alert>
+          )}
+          <form action={setEnabledAppsAction} className="flex flex-col gap-3">
+            <Label>
+              <input
+                type="checkbox"
+                name="apps"
+                value="trivia"
+                defaultChecked={enabledApps.includes('trivia')}
+                className="size-4"
+              />
+              Trivia
+            </Label>
+            <Label>
+              <input
+                type="checkbox"
+                name="apps"
+                value="song_requests"
+                defaultChecked={enabledApps.includes('song_requests')}
+                className="size-4"
+              />
+              Song Requests
+            </Label>
+            <Button type="submit">Save</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Spotify queue</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'spotify' && (
+            <Alert>
+              <AlertDescription>Saved.</AlertDescription>
+            </Alert>
+          )}
+          <form action={setSpotifyQueuePublicAction} className="flex flex-col gap-3">
+            <Label>
+              <input
+                type="checkbox"
+                name="spotifyQueuePublic"
+                defaultChecked={spotifyQueuePublic}
+                className="size-4"
+              />
+              Show live Spotify queue on public display
+            </Label>
+            <Button type="submit">Save</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Tables</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'table' && (
+            <Alert>
+              <AlertDescription>Table added.</AlertDescription>
+            </Alert>
+          )}
+          <ul className="flex flex-col gap-3">
+            {tables.map((t) => (
+              <li key={t.id} className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <span>{t.label}</span>
+                  {t.floorplanUrl ? (
+                    <img src={t.floorplanUrl} alt={`${t.label} floorplan`} width={120} />
+                  ) : (
+                    <span className="text-muted-foreground">no map yet</span>
+                  )}
+                </div>
+                <form action={uploadFloorplanAction} className="flex items-center gap-2">
+                  <input type="hidden" name="tableId" value={t.id} />
+                  <Input type="file" name="file" accept="image/*" required className="h-auto" />
+                  <Button type="submit" variant="outline">Upload floorplan</Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+          <form action={addTableAction} className="flex items-center gap-2">
+            <Input name="label" placeholder="Table label" required />
+            <Button type="submit">Add table</Button>
+          </form>
+        </CardContent>
+      </Card>
+    </main>
+  )
+}
