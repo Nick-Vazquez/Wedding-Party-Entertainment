@@ -1,4 +1,4 @@
--- supabase/migrations/0007_scope_queue_snapshot_visibility.sql
+-- supabase/migrations/0009_scope_queue_snapshot_visibility.sql
 -- The queue mirror was gated client-side only: any anon client could read
 -- spotify_queue_snapshot directly even with the DJ's sharing toggle off. Scope
 -- the public select policy to the owning event's spotify_queue_public flag so the
