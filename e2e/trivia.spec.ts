@@ -25,7 +25,7 @@ test.describe('trivia: pre-session state', () => {
   test('guest visiting before the DJ starts anything sees the waiting state', async ({ page, seededEvent }) => {
     await page.goto(`/play/${seededEvent.joinCode}`)
 
-    await expect(page.getByText('Waiting for the DJ to start...')).toBeVisible()
+    await expect(page.getByText("This event hasn't started yet.", { exact: false })).toBeVisible()
     await expect(page.getByText('Session not found', { exact: false })).toHaveCount(0)
   })
 })
@@ -77,7 +77,7 @@ test.describe('trivia: session reveal loop', () => {
     await guestPage.getByRole('button', { name: seeded.tables[0].label }).click()
 
     // Session is still 'pending' at this point — PlayClient's own waiting branch.
-    await expect(guestPage.getByText('Waiting for the DJ to start...')).toBeVisible()
+    await expect(guestPage.getByText("You're in! Hang tight", { exact: false })).toBeVisible()
 
     await djPage.getByRole('button', { name: 'Next question' }).click()
     await expect(djPage.getByText('Current question: What is 2+2?')).toBeVisible()
@@ -111,7 +111,7 @@ test.describe('trivia: session reveal loop', () => {
     // question and not stuck on "waiting for the DJ".
     await expect(guestPage.getByRole('heading', { name: 'What is 2+2?' })).toBeVisible()
     await expect(guestPage.getByText(/the correct answer was option 2\./)).toBeVisible()
-    await expect(guestPage.getByText('Waiting for the DJ to start...')).toHaveCount(0)
+    await expect(guestPage.getByText("You're in! Hang tight", { exact: false })).toHaveCount(0)
 
     // Note: selectedChoice is local React state only, never persisted — on a fresh
     // mount the guest's own prior pick is NOT recovered, so this renders the "you
