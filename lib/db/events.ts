@@ -21,13 +21,25 @@ export async function getEventById(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, join_code, dj_user_id')
+    .select('id, name, join_code, dj_user_id, logo_url')
     .eq('id', eventId)
     .maybeSingle()
 
   if (error) throw error
   if (!data) return null
-  return { id: data.id, name: data.name, joinCode: data.join_code, djUserId: data.dj_user_id }
+  return {
+    id: data.id,
+    name: data.name,
+    joinCode: data.join_code,
+    djUserId: data.dj_user_id,
+    logoUrl: data.logo_url as string | null,
+  }
+}
+
+export async function updateEventLogoUrl(eventId: string, logoUrl: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('events').update({ logo_url: logoUrl }).eq('id', eventId)
+  if (error) throw error
 }
 
 export async function listEventsForDj(djUserId: string) {

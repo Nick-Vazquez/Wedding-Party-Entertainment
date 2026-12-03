@@ -2,6 +2,8 @@ import { createTable, listTablesForEvent, updateTableFloorplanUrl } from '@/lib/
 import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
 import { getEnabledApps, setEnabledApps, type AppKey } from '@/lib/db/eventApps'
 import { uploadFloorplan } from '@/lib/storage/floorplans'
+import { uploadEventLogo } from '@/lib/storage/eventLogos'
+import { updateEventLogoUrl } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
@@ -23,7 +25,7 @@ export default async function SettingsPage({
   const { eventId } = await params
   const { saved } = await searchParams
 
-  const { userId, supabase } = await requireDjOwnedEvent(eventId)
+  const { event, userId, supabase } = await requireDjOwnedEvent(eventId)
 
   const tables = await listTablesForEvent(eventId)
   const enabledApps = await getEnabledApps(eventId)
@@ -66,6 +68,21 @@ export default async function SettingsPage({
     const url = await uploadFloorplan(file, userId)
     await updateTableFloorplanUrl(tableId, url)
     redirect(`/dj/${eventId}/settings`)
+  }
+
+  async function uploadLogoAction(formData: FormData) {
+    'use server'
+    const file = formData.get('file')
+    if (!(file instanceof File) || file.size === 0) {
+      throw new Error('Please choose a logo image to upload.')
+    }
+    const MAX_LOGO_BYTES = 4 * 1024 * 1024
+    if (file.size > MAX_LOGO_BYTES) {
+      throw new Error('Logo image is too large (max 4MB).')
+    }
+    const url = await uploadEventLogo(file, userId)
+    await updateEventLogoUrl(eventId, url)
+    redirect(`/dj/${eventId}/settings?saved=logo`)
   }
 
   async function setEnabledAppsAction(formData: FormData) {
@@ -142,6 +159,33 @@ export default async function SettingsPage({
               Show live Spotify queue on public display
             </Label>
             <Button type="submit">Save</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>QR Code</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'logo' && (
+            <Alert>
+              <AlertDescription>Saved.</AlertDescription>
+            </Alert>
+          )}
+          <img src={`/api/dj/${eventId}/qrcode?format=svg`} alt="Event QR code" width={200} height={200} />
+          <div className="flex gap-2">
+            <a href={`/api/dj/${eventId}/qrcode?format=png`} download>
+              <Button type="button" variant="outline">Download PNG</Button>
+            </a>
+            <a href={`/api/dj/${eventId}/qrcode?format=svg`} download>
+              <Button type="button" variant="outline">Download SVG</Button>
+            </a>
+          </div>
+          {event.logoUrl && <img src={event.logoUrl} alt="Event logo" width={80} />}
+          <form action={uploadLogoAction} className="flex items-center gap-2">
+            <Input type="file" name="file" accept="image/png,image/jpeg,image/webp" required className="h-auto" />
+            <Button type="submit" variant="outline">Upload logo</Button>
           </form>
         </CardContent>
       </Card>
