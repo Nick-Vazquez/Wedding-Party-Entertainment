@@ -3,7 +3,7 @@ import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
 import { getEnabledApps, setEnabledApps, type AppKey } from '@/lib/db/eventApps'
 import { uploadFloorplan } from '@/lib/storage/floorplans'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
-import { updateEventLogoUrl, updateEventQrLogoUrl } from '@/lib/db/events'
+import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
@@ -70,6 +70,18 @@ export default async function SettingsPage({
     redirect(`/dj/${eventId}/settings`)
   }
 
+  async function updateEventDetailsAction(formData: FormData) {
+    'use server'
+    const name = String(formData.get('name') ?? '').trim()
+    if (!name) {
+      throw new Error('Event name is required.')
+    }
+    const subtitle = String(formData.get('subtitle') ?? '').trim() || null
+    const eventDate = String(formData.get('eventDate') ?? '').trim() || null
+    await updateEventDetails(eventId, { name, subtitle, eventDate })
+    redirect(`/dj/${eventId}/settings?saved=details`)
+  }
+
   async function uploadLogoAction(formData: FormData) {
     'use server'
     const file = formData.get('file')
@@ -117,6 +129,34 @@ export default async function SettingsPage({
 
   return (
     <main className="flex flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Event details</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'details' && (
+            <Alert>
+              <AlertDescription>Event details saved.</AlertDescription>
+            </Alert>
+          )}
+          <form action={updateEventDetailsAction} className="flex flex-col gap-3">
+            <Label className="flex flex-col items-start gap-1">
+              Event name
+              <Input name="name" defaultValue={event.name} required />
+            </Label>
+            <Label className="flex flex-col items-start gap-1">
+              Subtitle
+              <Input name="subtitle" defaultValue={event.subtitle ?? ''} placeholder="e.g. DJ Trivia Night" />
+            </Label>
+            <Label className="flex flex-col items-start gap-1">
+              Event date
+              <Input type="date" name="eventDate" defaultValue={event.eventDate ?? ''} />
+            </Label>
+            <Button type="submit" className="self-start">Save</Button>
+          </form>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Apps</CardTitle>

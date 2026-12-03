@@ -21,7 +21,7 @@ export async function getEventById(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url')
+    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url, subtitle, event_date')
     .eq('id', eventId)
     .maybeSingle()
 
@@ -34,6 +34,8 @@ export async function getEventById(eventId: string) {
     djUserId: data.dj_user_id,
     logoUrl: data.logo_url as string | null,
     qrLogoUrl: data.qr_logo_url as string | null,
+    subtitle: data.subtitle as string | null,
+    eventDate: data.event_date as string | null,
   }
 }
 
@@ -46,6 +48,18 @@ export async function updateEventLogoUrl(eventId: string, logoUrl: string): Prom
 export async function updateEventQrLogoUrl(eventId: string, qrLogoUrl: string): Promise<void> {
   const supabase = await createClient()
   const { error } = await supabase.from('events').update({ qr_logo_url: qrLogoUrl }).eq('id', eventId)
+  if (error) throw error
+}
+
+export async function updateEventDetails(
+  eventId: string,
+  details: { name: string; subtitle: string | null; eventDate: string | null }
+): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('events')
+    .update({ name: details.name, subtitle: details.subtitle, event_date: details.eventDate })
+    .eq('id', eventId)
   if (error) throw error
 }
 
