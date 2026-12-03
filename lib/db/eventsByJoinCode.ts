@@ -7,7 +7,7 @@ export async function getEventByJoinCode(joinCode: string) {
   // typed in lowercase (easy on a phone keyboard) still resolves.
   const { data, error } = await supabase
     .from('events')
-    .select('id, dj_user_id, spotify_queue_public, enabled_apps')
+    .select('id, name, logo_url, dj_user_id, spotify_queue_public, enabled_apps')
     .eq('join_code', joinCode.toUpperCase())
     .maybeSingle()
 
@@ -15,6 +15,8 @@ export async function getEventByJoinCode(joinCode: string) {
   if (!data) return null
   return {
     id: data.id,
+    name: data.name as string,
+    logoUrl: data.logo_url as string | null,
     djUserId: data.dj_user_id,
     spotifyQueuePublic: data.spotify_queue_public,
     enabledApps: data.enabled_apps as AppKey[],

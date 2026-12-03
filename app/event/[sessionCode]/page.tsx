@@ -28,7 +28,15 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
 
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold">Code {sessionCode.toUpperCase()}</h1>
+      <div className="flex items-center gap-3">
+        {event.logoUrl && (
+          <img src={event.logoUrl} alt="" width={48} height={48} className="size-12 rounded object-contain" />
+        )}
+        <div className="flex flex-col">
+          <h1 className="text-xl font-semibold">{event.name}</h1>
+          <span className="text-sm text-muted-foreground">Code {sessionCode.toUpperCase()}</span>
+        </div>
+      </div>
       <div className="flex flex-col gap-2">
         {links.map((link) => (
           <Card key={link.href} className="p-0">
