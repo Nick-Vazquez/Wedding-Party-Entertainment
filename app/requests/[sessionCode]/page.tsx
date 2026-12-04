@@ -28,7 +28,7 @@ export default async function RequestsPlayPage({ params }: { params: Promise<{ s
     <>
       <RequestsPlayClient
         eventId={event.id}
-        eventCode={sessionCode}
+        eventCode={event.originalJoinCode}
         initialShowRequesterNames={event.branding.showRequesterNames}
         initialRequests={rankedRequests}
         initialVotes={votes}

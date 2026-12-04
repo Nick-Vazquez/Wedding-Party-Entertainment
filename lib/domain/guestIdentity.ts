@@ -8,7 +8,7 @@ export type DeviceState = {
   tableId: string | null // manual table pick only; an assigned seat is never stored
 }
 
-// eventCode is only needed to find the pre-consolidation keys.
+// eventCode is only needed to find the pre-consolidation keys, so it must be the event's original join code.
 export type DeviceKeyIds = { eventId: string; eventCode: string }
 
 export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -22,7 +22,7 @@ export function deviceStateKey(eventId: string) {
   return `guest:${eventId}`
 }
 
-// Join codes are upper-cased, matching what getEventByJoinCode resolves to.
+// Join codes are upper-cased, as they are stored.
 function legacyKeys({ eventId, eventCode }: DeviceKeyIds) {
   const code = eventCode.toUpperCase()
   return { guest: `guestId:${code}`, name: `guestName:${code}`, table: `tableId:${eventId}` }

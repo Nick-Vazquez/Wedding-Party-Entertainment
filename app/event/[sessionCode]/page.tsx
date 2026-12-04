@@ -29,13 +29,13 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
 
   const links = [
     ...(event.enabledApps.includes('trivia')
-      ? [{ href: `/play/${sessionCode}`, label: 'Play trivia' }]
+      ? [{ href: `/play/${event.joinCode}`, label: 'Play trivia' }]
       : []),
     ...(event.enabledApps.includes('song_requests')
-      ? [{ href: `/requests/${sessionCode}`, label: 'Request a song' }]
+      ? [{ href: `/requests/${event.joinCode}`, label: 'Request a song' }]
       : []),
-    { href: `/display/${sessionCode}`, label: 'Live display' },
-    { href: `/find/${sessionCode}`, label: 'Find your table' },
+    { href: `/display/${event.joinCode}`, label: 'Live display' },
+    { href: `/find/${event.joinCode}`, label: 'Find your table' },
   ]
 
   return (
@@ -46,11 +46,16 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
         )}
         <div className="flex flex-col">
           <h1 className="text-xl font-semibold">{event.name}</h1>
-          <span className="text-sm text-muted-foreground">Code {sessionCode.toUpperCase()}</span>
+          <span className="text-sm text-muted-foreground">Code {event.joinCode}</span>
         </div>
       </div>
-      <GuestGate eventId={event.id} eventCode={sessionCode} />
-      {triviaTables && <TriviaHint eventId={event.id} eventCode={sessionCode} tables={triviaTables} />}
+      <GuestGate eventId={event.id} eventCode={event.originalJoinCode} />
+      {triviaTables && <TriviaHint
+          eventId={event.id}
+          eventCode={event.originalJoinCode}
+          playHref={`/play/${event.joinCode}`}
+          tables={triviaTables}
+        />}
       <div className="flex flex-col gap-2">
         {links.map((link) => (
           <Card key={link.href} className="p-0">

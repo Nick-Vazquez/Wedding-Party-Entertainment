@@ -24,7 +24,7 @@ export default async function FindPage({ params }: { params: Promise<{ eventCode
 
   return (
     <>
-      <FindClient eventId={event.id} eventCode={eventCode} />
+      <FindClient eventId={event.id} eventCode={event.originalJoinCode} />
       <DjFooter footer={event.djFooter} />
     </>
   )

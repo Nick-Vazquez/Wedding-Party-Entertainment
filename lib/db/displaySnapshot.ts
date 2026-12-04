@@ -91,7 +91,7 @@ export async function loadDisplaySnapshot(joinCode: string) {
     serverNow: Date.now(),
     event: {
       id: event.id,
-      joinCode: joinCode.toUpperCase(),
+      joinCode: event.joinCode,
       name: event.name,
       subtitle: event.subtitle,
       logoUrl: event.logoUrl,

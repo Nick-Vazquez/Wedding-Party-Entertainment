@@ -4,16 +4,18 @@ import type { Branding } from '@/lib/domain/branding'
 
 export async function createEvent(name: string, djUserId: string) {
   const supabase = await createClient()
-  const joinCode = generateJoinCode()
 
-  const { data, error } = await supabase
-    .from('events')
-    .insert({ name, dj_user_id: djUserId, join_code: joinCode })
-    .select('id, join_code')
-    .single()
+  // A generated code can collide with any code an event holds or held; draw again.
+  for (let attempt = 1; ; attempt++) {
+    const { data, error } = await supabase
+      .from('events')
+      .insert({ name, dj_user_id: djUserId, join_code: generateJoinCode() })
+      .select('id, join_code')
+      .single()
 
-  if (error) throw error
-  return { id: data.id, joinCode: data.join_code }
+    if (!error) return { id: data.id, joinCode: data.join_code }
+    if (error.code !== '23505' || attempt === 5) throw error
+  }
 }
 
 // I6: lets DJ-facing pages verify the authenticated viewer actually owns the event

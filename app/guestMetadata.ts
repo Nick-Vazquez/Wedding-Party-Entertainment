@@ -15,7 +15,7 @@ export async function eventLinkMetadata(joinCode: string): Promise<Metadata> {
   const description = event ? previewDescription(event) : null
   const query = event ? `?v=${cardHash(toCardFields(event))}` : ''
   const image = {
-    url: `/api/og/${encodeURIComponent(joinCode.toUpperCase())}${query}`,
+    url: `/api/og/${encodeURIComponent(event?.joinCode ?? joinCode.toUpperCase())}${query}`,
     ...CARD_SIZE,
     alt: title,
   }

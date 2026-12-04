@@ -25,6 +25,8 @@ function event(overrides: Partial<EventRow> = {}, dj: DjProfile | null = null) {
   return buildEventConfig({
     id: 'event-1',
     name: 'Sam & Alex',
+    join_code: 'ABC123',
+    event_join_codes: [{ code: 'ABC123' }],
     logo_url: LOGO_URL,
     dj_user_id: 'dj-1',
     spotify_queue_public: false,

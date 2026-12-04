@@ -8,6 +8,7 @@ import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { parseBranding, MIN_SECONDS, MAX_SECONDS } from '@/lib/domain/branding'
 import { parseEventStart } from '@/lib/domain/eventTime'
 import EventStartFields from './EventStartFields'
+import JoinCodeCard from './JoinCodeCard'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
@@ -188,6 +189,8 @@ export default async function SettingsPage({
           </form>
         </CardContent>
       </Card>
+
+      <JoinCodeCard eventId={eventId} saved={saved} />
 
       <Card>
         <CardHeader>
@@ -377,7 +380,7 @@ export default async function SettingsPage({
               <AlertDescription>QR logo saved.</AlertDescription>
             </Alert>
           )}
-          <img src={`/api/dj/${eventId}/qrcode?format=svg`} alt="Event QR code" width={200} height={200} />
+          <img src={`/api/dj/${eventId}/qrcode?format=svg&code=${event.joinCode}`} alt="Event QR code" width={200} height={200} />
           <div className="flex gap-2">
             <a href={`/api/dj/${eventId}/qrcode?format=png`} download>
               <Button type="button" variant="outline">Download PNG</Button>

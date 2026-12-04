@@ -5,6 +5,8 @@ import { buildEventConfig, type EventRow } from './eventConfig'
 const row: EventRow = {
   id: 'e1',
   name: 'Wedding',
+  join_code: 'SARAHTOM26',
+  event_join_codes: [{ code: 'ABC234' }],
   logo_url: 'logo.png',
   dj_user_id: 'dj1',
   spotify_queue_public: true,
@@ -20,6 +22,8 @@ describe('buildEventConfig', () => {
     expect(buildEventConfig(row)).toEqual({
       id: 'e1',
       name: 'Wedding',
+      joinCode: 'SARAHTOM26',
+      originalJoinCode: 'ABC234',
       logoUrl: 'logo.png',
       djUserId: 'dj1',
       spotifyQueuePublic: true,
