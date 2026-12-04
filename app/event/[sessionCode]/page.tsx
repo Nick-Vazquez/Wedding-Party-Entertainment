@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
+import { DjFooter } from '@/components/DjFooter'
 import { eventLinkMetadata } from '@/app/guestMetadata'
 import { Card } from '@/components/ui/card'
 import GuestGate from './GuestGate'
@@ -59,6 +60,7 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
           </Card>
         ))}
       </div>
+      <DjFooter footer={event.djFooter} />
     </main>
   )
 }

@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { cardHash, formatEventDate, formatEventTime, previewDescription, type CardFields } from './linkPreview'
+import { cardHash, toCardFields, formatEventDate, formatEventTime, previewDescription, type CardFields } from './linkPreview'
 
 const fields: CardFields = {
   name: 'Sam & Alex',
   logoUrl: 'https://example.test/logo.png',
   startsAt: '2027-06-12T23:30:00.000Z',
   timezone: 'America/New_York',
+  djName: 'Night Shift',
 }
 
 describe('cardHash', () => {
@@ -20,8 +21,19 @@ describe('cardHash', () => {
     ['logoUrl', null],
     ['startsAt', '2027-06-13T23:30:00.000Z'],
     ['timezone', 'Europe/London'],
+    ['djName', null],
   ] as const)('changes with %s', (key, value) => {
     expect(cardHash({ ...fields, [key]: value })).not.toBe(cardHash(fields))
+  })
+})
+
+describe('toCardFields', () => {
+  const { djName, ...event } = fields
+
+  it('takes the DJ name from the footer, which is null when hidden', () => {
+    const djFooter = { name: djName!, logoUrl: null, href: null }
+    expect(toCardFields({ ...event, djFooter })).toEqual(fields)
+    expect(toCardFields({ ...event, djFooter: null }).djName).toBeNull()
   })
 })
 

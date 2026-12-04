@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/serverClient'
+import { getDjProfile } from './djProfiles'
 import { buildEventConfig, type EventConfig } from '@/lib/domain/eventConfig'
 
 export async function getEventByJoinCode(joinCode: string): Promise<EventConfig | null> {
@@ -12,5 +13,6 @@ export async function getEventByJoinCode(joinCode: string): Promise<EventConfig 
     .maybeSingle()
 
   if (error) throw error
-  return data ? buildEventConfig(data) : null
+  if (!data) return null
+  return buildEventConfig(data, await getDjProfile(data.dj_user_id))
 }

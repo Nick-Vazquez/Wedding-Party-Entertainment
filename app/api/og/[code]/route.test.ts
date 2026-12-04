@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import sharp from 'sharp'
 import { buildEventConfig, type EventRow } from '@/lib/domain/eventConfig'
-import { cardHash } from '@/lib/domain/linkPreview'
+import { cardHash, toCardFields } from '@/lib/domain/linkPreview'
+import type { DjProfile } from '@/lib/domain/djProfile'
 
 vi.mock('next/server', () => ({ connection: vi.fn(async () => {}) }))
 vi.mock('@/lib/db/eventsByJoinCode', () => ({ getEventByJoinCode: vi.fn() }))
@@ -17,7 +18,10 @@ const { renderCard } = await import('@/lib/og/card')
 const SUPABASE_URL = 'http://supabase.test'
 const LOGO_URL = `${SUPABASE_URL}/storage/v1/object/public/event-logos/dj/logo.webp`
 
-function event(overrides: Partial<EventRow> = {}) {
+const DJ: DjProfile = { businessName: 'Night Shift', logoUrl: null, bookingUrl: null, instagramHandle: null }
+const hash = (config: ReturnType<typeof event>) => cardHash(toCardFields(config))
+
+function event(overrides: Partial<EventRow> = {}, dj: DjProfile | null = null) {
   return buildEventConfig({
     id: 'event-1',
     name: 'Sam & Alex',
@@ -30,7 +34,7 @@ function event(overrides: Partial<EventRow> = {}) {
     timezone: 'America/New_York',
     branding: {},
     ...overrides,
-  })
+  }, dj)
 }
 
 async function get(version?: string) {
@@ -71,7 +75,7 @@ describe('GET /api/og/[code]', () => {
   })
 
   it('draws logo, name, date and time, cached long when v matches', async () => {
-    expect(await get(cardHash(event()))).toContain('immutable')
+    expect(await get(hash(event()))).toContain('immutable')
     expect(lastCard()).toMatchObject({
       title: 'Sam & Alex',
       detail: 'Saturday, June 12, 2027 · 7:30 PM',
@@ -89,7 +93,7 @@ describe('GET /api/og/[code]', () => {
     ['render failure', () => vi.mocked(renderCard).mockRejectedValueOnce(new Error('satori'))],
   ])('serves the generic card on %s', async (_, arrange) => {
     arrange()
-    expect(await get(cardHash(event()))).toBe('public, max-age=60')
+    expect(await get(hash(event()))).toBe('public, max-age=60')
     expect(lastCard()).toEqual({ title: "You're invited" })
   })
 
@@ -110,14 +114,14 @@ describe('GET /api/og/[code]', () => {
   ])('drops the logo and caches briefly on %s', async (_, arrange) => {
     arrange()
     const current = await vi.mocked(getEventByJoinCode)('ABC123')
-    expect(await get(cardHash(current!))).toBe('public, max-age=60')
+    expect(await get(hash(current!))).toBe('public, max-age=60')
     expect(lastCard()).toMatchObject({ title: 'Sam & Alex', logo: null })
   })
 
   it('omits the logo without treating it as a failure when there is none', async () => {
     const noLogo = event({ logo_url: null })
     vi.mocked(getEventByJoinCode).mockResolvedValue(noLogo)
-    expect(await get(cardHash(noLogo))).toContain('immutable')
+    expect(await get(hash(noLogo))).toContain('immutable')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -125,5 +129,19 @@ describe('GET /api/og/[code]', () => {
     vi.mocked(getEventByJoinCode).mockResolvedValue(event({ starts_at: null, timezone: null }))
     await get()
     expect(lastCard().detail).toBeNull()
+  })
+
+  it('draws the DJ line, and includes it in the version', async () => {
+    const withDj = event({}, DJ)
+    vi.mocked(getEventByJoinCode).mockResolvedValue(withDj)
+    expect(await get(hash(withDj))).toContain('immutable')
+    expect(lastCard().footer).toBe('Music by Night Shift')
+    expect(await get(hash(event()))).toBe('public, max-age=300')
+  })
+
+  it('has no DJ line when the footer is hidden', async () => {
+    vi.mocked(getEventByJoinCode).mockResolvedValue(event({ branding: { showDjFooter: false } }, DJ))
+    await get()
+    expect(lastCard().footer).toBeNull()
   })
 })

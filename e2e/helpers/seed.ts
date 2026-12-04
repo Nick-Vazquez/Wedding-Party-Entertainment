@@ -120,6 +120,14 @@ export async function seedQuestion(
   return { id: data.id, order: data.order, choices: data.choices, correctChoiceIndex: data.correct_choice_index }
 }
 
+export async function seedDjProfile(
+  djUserId: string,
+  profile: { business_name: string; booking_url?: string }
+): Promise<void> {
+  const { error } = await serviceClient().from('dj_profiles').insert({ dj_user_id: djUserId, ...profile })
+  if (error) throw error
+}
+
 // Convenience for tests exercising the duplicate-request race directly against
 // the DB layer rather than through two concurrent HTTP calls.
 export async function seedSongRequest(

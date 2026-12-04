@@ -1,6 +1,7 @@
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
 import { createClient } from '@/lib/supabase/serverClient'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
+import { DjFooter } from '@/components/DjFooter'
 import { noindexMetadata } from '@/app/guestMetadata'
 import DisplayClient from './DisplayClient'
 
@@ -22,11 +23,14 @@ export default async function RequestsDisplayPage({ params }: { params: Promise<
   const { requests: rankedRequests } = await loadRankedRequests(await createClient(), event.id)
 
   return (
-    <DisplayClient
-      eventId={event.id}
-      initialRequests={rankedRequests}
-      initialSpotifyQueuePublic={event.spotifyQueuePublic}
-      initialShowRequesterNames={event.branding.showRequesterNames}
-    />
+    <>
+      <DisplayClient
+        eventId={event.id}
+        initialRequests={rankedRequests}
+        initialSpotifyQueuePublic={event.spotifyQueuePublic}
+        initialShowRequesterNames={event.branding.showRequesterNames}
+      />
+      <DjFooter footer={event.djFooter} variant="display" />
+    </>
   )
 }

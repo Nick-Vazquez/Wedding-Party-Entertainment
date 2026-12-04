@@ -26,7 +26,8 @@ describe('buildEventConfig', () => {
       subtitle: 'Sam and Alex',
       startsAt: '2026-06-01T23:00:00+00:00',
       timezone: 'America/New_York',
-      branding: { showRequesterNames: false },
+      branding: { showRequesterNames: false, showDjFooter: true },
+      djFooter: null,
     })
   })
 
@@ -48,7 +49,14 @@ describe('buildEventConfig', () => {
       subtitle: null,
       startsAt: null,
       timezone: null,
-      branding: { showRequesterNames: false },
+      branding: { showRequesterNames: false, showDjFooter: true },
+      djFooter: null,
     })
+  })
+
+  it("builds the footer from the DJ's profile, unless the event hides it", () => {
+    const profile = { businessName: 'Night Shift', logoUrl: null, bookingUrl: null, instagramHandle: null }
+    expect(buildEventConfig(row, profile).djFooter).toEqual({ name: 'Night Shift', logoUrl: null, href: null })
+    expect(buildEventConfig({ ...row, branding: { showDjFooter: false } }, profile).djFooter).toBeNull()
   })
 })

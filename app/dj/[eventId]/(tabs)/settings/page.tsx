@@ -8,6 +8,7 @@ import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { parseBranding } from '@/lib/domain/branding'
 import { parseEventStart } from '@/lib/domain/eventTime'
 import EventStartFields from './EventStartFields'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -51,6 +52,12 @@ export default async function SettingsPage({
     'use server'
     await updateEventBranding(eventId, { showRequesterNames: formData.get('showRequesterNames') === 'on' })
     redirect(`/dj/${eventId}/settings?saved=requesternames`)
+  }
+
+  async function setDjFooterAction(formData: FormData) {
+    'use server'
+    await updateEventBranding(eventId, { showDjFooter: formData.get('showDjFooter') === 'on' })
+    redirect(`/dj/${eventId}/settings?saved=djfooter`)
   }
 
   async function addTableAction(formData: FormData) {
@@ -251,6 +258,34 @@ export default async function SettingsPage({
             </Label>
             <Button type="submit">Save</Button>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>DJ footer</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'djfooter' && (
+            <Alert>
+              <AlertDescription>Saved.</AlertDescription>
+            </Alert>
+          )}
+          <form action={setDjFooterAction} className="flex flex-col gap-3">
+            <Label>
+              <input
+                type="checkbox"
+                name="showDjFooter"
+                defaultChecked={branding.showDjFooter}
+                className="size-4"
+              />
+              Show DJ footer
+            </Label>
+            <Button type="submit">Save</Button>
+          </form>
+          <Link href="/dj/account" className="text-sm text-muted-foreground hover:underline">
+            Edit your business profile
+          </Link>
         </CardContent>
       </Card>
 

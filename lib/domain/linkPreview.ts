@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { EventConfig } from './eventConfig'
 
 // Everything drawn on the card. Anything added to the card belongs here, so the hash covers it.
 export type CardFields = {
@@ -6,14 +7,23 @@ export type CardFields = {
   logoUrl: string | null
   startsAt: string | null
   timezone: string | null
+  djName: string | null
+}
+
+// Flattens an event into the card's fields, for both the card and its URL's version.
+export function toCardFields(
+  event: Pick<EventConfig, 'name' | 'logoUrl' | 'startsAt' | 'timezone' | 'djFooter'>
+): CardFields {
+  const { name, logoUrl, startsAt, timezone, djFooter } = event
+  return { name, logoUrl, startsAt, timezone, djName: djFooter?.name ?? null }
 }
 
 // Bump when the card's design changes: successful cards are cached as immutable.
 const CARD_VERSION = 1
 
-export function cardHash({ name, logoUrl, startsAt, timezone }: CardFields): string {
+export function cardHash({ name, logoUrl, startsAt, timezone, djName }: CardFields): string {
   return createHash('sha256')
-    .update(JSON.stringify([CARD_VERSION, name, logoUrl, startsAt, timezone]))
+    .update(JSON.stringify([CARD_VERSION, name, logoUrl, startsAt, timezone, djName]))
     .digest('hex')
     .slice(0, 12)
 }

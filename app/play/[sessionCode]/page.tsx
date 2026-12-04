@@ -1,4 +1,5 @@
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
+import { DjFooter } from '@/components/DjFooter'
 import { getSessionForEvent } from '@/lib/db/sessions'
 import { listPublicQuestionsForEvent } from '@/lib/db/questions'
 import { listTablesForEvent } from '@/lib/db/tables'
@@ -23,7 +24,12 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
   const tables = await listTablesForEvent(event.id)
 
   if (!session) {
-    return <main><p>This event hasn&apos;t started yet. Ask your DJ to open session control.</p></main>
+    return (
+      <>
+        <main><p>This event hasn&apos;t started yet. Ask your DJ to open session control.</p></main>
+        <DjFooter footer={event.djFooter} />
+      </>
+    )
   }
 
   // C1: read from the questions_public view, which structurally cannot return
@@ -31,14 +37,17 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
   const guestQuestions = await listPublicQuestionsForEvent(event.id)
 
   return (
-    <PlayClient
-      eventId={event.id}
-      eventCode={sessionCode}
-      sessionId={session.id}
-      initialStatus={session.status}
-      initialCurrentQuestionId={session.currentQuestionId}
-      questions={guestQuestions}
-      tables={tables}
-    />
+    <>
+      <PlayClient
+        eventId={event.id}
+        eventCode={sessionCode}
+        sessionId={session.id}
+        initialStatus={session.status}
+        initialCurrentQuestionId={session.currentQuestionId}
+        questions={guestQuestions}
+        tables={tables}
+      />
+      <DjFooter footer={event.djFooter} />
+    </>
   )
 }

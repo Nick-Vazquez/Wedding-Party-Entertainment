@@ -1,5 +1,6 @@
 import type { AppKey } from './apps'
 import { parseBranding, type Branding } from './branding'
+import { buildDjFooter, type DjFooter, type DjProfile } from './djProfile'
 
 export type EventRow = {
   id: string
@@ -25,10 +26,12 @@ export type EventConfig = {
   startsAt: string | null // UTC instant, ISO 8601
   timezone: string | null // IANA name; null exactly when startsAt is
   branding: Branding
+  djFooter: DjFooter | null
 }
 
 // The only place event fallbacks live.
-export function buildEventConfig(row: EventRow): EventConfig {
+export function buildEventConfig(row: EventRow, djProfile: DjProfile | null = null): EventConfig {
+  const branding = parseBranding(row.branding)
   return {
     id: row.id,
     name: row.name,
@@ -39,6 +42,7 @@ export function buildEventConfig(row: EventRow): EventConfig {
     subtitle: row.subtitle ?? null,
     startsAt: row.starts_at ?? null,
     timezone: row.timezone ?? null,
-    branding: parseBranding(row.branding),
+    branding,
+    djFooter: buildDjFooter(djProfile, branding.showDjFooter),
   }
 }

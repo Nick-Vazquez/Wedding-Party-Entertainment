@@ -1,6 +1,6 @@
 import { connection } from 'next/server'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
-import { cardHash, formatEventDate, formatEventTime } from '@/lib/domain/linkPreview'
+import { cardHash, formatEventDate, formatEventTime, toCardFields } from '@/lib/domain/linkPreview'
 import { blankCard, renderCard, type Card } from '@/lib/og/card'
 import { loadCardLogo } from '@/lib/og/logo'
 
@@ -47,9 +47,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
     const date = formatEventDate(event.startsAt, event.timezone)
     const time = formatEventTime(event.startsAt, event.timezone)
-    const body = await renderCard({ title: event.name, detail: date && `${date} · ${time}`, logo })
+    const fields = toCardFields(event)
+    const body = await renderCard({
+      title: fields.name,
+      detail: date && `${date} · ${time}`,
+      logo,
+      footer: fields.djName && `Music by ${fields.djName}`,
+    })
 
-    return png(body, failed ? FALLBACK : version === cardHash(event) ? IMMUTABLE : STALE)
+    return png(body, failed ? FALLBACK : version === cardHash(fields) ? IMMUTABLE : STALE)
   } catch (error) {
     console.error('og: card failed', error)
     return genericCard()

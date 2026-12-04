@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
-import { cardHash, previewDescription } from '@/lib/domain/linkPreview'
+import { cardHash, previewDescription, toCardFields } from '@/lib/domain/linkPreview'
 import { CARD_SIZE } from '@/lib/og/cardSize'
 import { getSiteOrigin } from '@/lib/siteOrigin'
 
@@ -13,7 +13,7 @@ export async function eventLinkMetadata(joinCode: string): Promise<Metadata> {
   const title = event?.name ?? 'Event'
   // null, not undefined: otherwise the root layout's app description is inherited.
   const description = event ? previewDescription(event) : null
-  const query = event ? `?v=${cardHash(event)}` : ''
+  const query = event ? `?v=${cardHash(toCardFields(event))}` : ''
   const image = {
     url: `/api/og/${encodeURIComponent(joinCode.toUpperCase())}${query}`,
     ...CARD_SIZE,

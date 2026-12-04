@@ -41,6 +41,9 @@ export default async function DjDashboard({
 
   return (
     <main className="flex flex-col gap-6 p-4">
+      <Link href="/dj/account" className="self-start text-sm text-muted-foreground hover:underline">
+        Business profile
+      </Link>
       <div className="flex flex-col gap-2">
         <h1 className="text-lg font-semibold">Spotify</h1>
         {spotify === 'connected' && (

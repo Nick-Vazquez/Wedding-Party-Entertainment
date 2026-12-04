@@ -5,6 +5,7 @@ import { z } from 'zod'
 export const brandingSchema = z.object({
   // Hides requester names on the guest list and display. UI only; the DJ always sees them.
   showRequesterNames: z.boolean().catch(false),
+  showDjFooter: z.boolean().default(true).catch(true),
 })
 
 export type Branding = z.infer<typeof brandingSchema>
