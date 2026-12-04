@@ -33,6 +33,10 @@ jobs:
         with:
           version: 3.4.0
 
+      - name: Reserve Supabase ports
+        # They fall in the ephemeral range, so outgoing connections can take them.
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Start Supabase
         run: supabase start
 
