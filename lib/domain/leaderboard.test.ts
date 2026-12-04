@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeLeaderboard } from './leaderboard'
+import { computeLeaderboard, computeRevealedLeaderboard } from './leaderboard'
 
 const tables = [{ id: 't1', label: 'Table 1' }, { id: 't2', label: 'Table 2' }, { id: 't3', label: 'Table 3' }]
 const questions = [
@@ -34,5 +34,22 @@ describe('computeLeaderboard', () => {
     const result = computeLeaderboard(tables, questions, [])
     expect(result.every((r) => r.correctCount === 0 && r.rank === 1)).toBe(true)
     expect(result).toHaveLength(3)
+  })
+})
+
+describe('computeRevealedLeaderboard', () => {
+  it('ignores answers to questions that were never revealed', () => {
+    const rows = computeRevealedLeaderboard(
+      [{ id: 't1', label: 'Table 1' }],
+      [
+        { id: 'q1', correctChoiceIndex: 0, revealed: true },
+        { id: 'q2', correctChoiceIndex: 0, revealed: false },
+      ],
+      [
+        { tableId: 't1', questionId: 'q1', choiceIndex: 0 },
+        { tableId: 't1', questionId: 'q2', choiceIndex: 0 },
+      ]
+    )
+    expect(rows[0].correctCount).toBe(1)
   })
 })

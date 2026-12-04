@@ -34,7 +34,7 @@ export async function listQuestionsForEvent(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('questions')
-    .select('id, order, text, choices, correct_choice_index')
+    .select('id, order, text, choices, correct_choice_index, revealed_at')
     .eq('event_id', eventId)
     .order('order')
 
@@ -45,6 +45,7 @@ export async function listQuestionsForEvent(eventId: string) {
     text: q.text,
     choices: q.choices as string[],
     correctChoiceIndex: q.correct_choice_index,
+    revealedAt: q.revealed_at as string | null,
   }))
 }
 

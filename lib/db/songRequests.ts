@@ -143,3 +143,41 @@ export async function markPlayedIfNowPlaying(eventId: string, spotifyTrackId: st
     .eq('status', 'accepted')
   if (error) throw error
 }
+
+// The DJ picked this request as now playing. Null if it isn't theirs to play any more.
+export async function markRequestPlayed(requestId: string, eventId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('song_requests')
+    .update({ status: 'played' })
+    .eq('id', requestId)
+    .eq('event_id', eventId)
+    .in('status', ['pending', 'accepted'])
+    .select('spotify_track_id, title, artist, album_art_url, isrc, requester_name')
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const track: Track = {
+    provider: 'spotify',
+    providerTrackId: data.spotify_track_id,
+    title: data.title,
+    artist: data.artist,
+    albumArtUrl: data.album_art_url,
+    isrc: data.isrc,
+  }
+  return { track, requesterName: data.requester_name as string | null }
+}
+
+export async function listRequesterNames(eventId: string, providerTrackIds: string[]) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('song_requests')
+    .select('spotify_track_id, requester_name')
+    .eq('event_id', eventId)
+    .in('spotify_track_id', providerTrackIds)
+    .in('status', ['accepted', 'played'])
+    .not('requester_name', 'is', null)
+    .order('requested_at')
+  if (error) throw error
+  return new Map(data.map((r) => [r.spotify_track_id as string, r.requester_name as string]))
+}

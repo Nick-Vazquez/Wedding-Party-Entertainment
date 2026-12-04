@@ -21,8 +21,8 @@ describe('readQueue', () => {
       })
 
     await expect(readQueue('token', fetchImpl as unknown as typeof fetch)).resolves.toEqual({
-      nowPlaying: { id: 't1', title: 'Song A', artist: 'Artist A' },
-      queue: [{ id: 't2', title: 'Song B', artist: 'Artist B' }],
+      nowPlaying: { id: 't1', title: 'Song A', artist: 'Artist A', albumArtUrl: null, isrc: null },
+      queue: [{ id: 't2', title: 'Song B', artist: 'Artist B', albumArtUrl: null, isrc: null }],
     })
   })
 

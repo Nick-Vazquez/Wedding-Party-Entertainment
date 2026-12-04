@@ -1,3 +1,4 @@
+import { parseBranding } from './branding'
 import { describe, it, expect } from 'vitest'
 import { buildEventConfig, type EventRow } from './eventConfig'
 
@@ -26,7 +27,7 @@ describe('buildEventConfig', () => {
       subtitle: 'Sam and Alex',
       startsAt: '2026-06-01T23:00:00+00:00',
       timezone: 'America/New_York',
-      branding: { showRequesterNames: false, showDjFooter: true },
+      branding: parseBranding({}),
       djFooter: null,
     })
   })
@@ -49,7 +50,7 @@ describe('buildEventConfig', () => {
       subtitle: null,
       startsAt: null,
       timezone: null,
-      branding: { showRequesterNames: false, showDjFooter: true },
+      branding: parseBranding({}),
       djFooter: null,
     })
   })

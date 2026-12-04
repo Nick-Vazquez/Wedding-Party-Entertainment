@@ -8,9 +8,16 @@ describe('mapQueueResponse', () => {
       queue: [{ id: 't2', name: 'Song B', artists: [{ name: 'Artist B' }] }],
     }
     expect(mapQueueResponse(raw)).toEqual({
-      nowPlaying: { id: 't1', title: 'Song A', artist: 'Artist A' },
-      queue: [{ id: 't2', title: 'Song B', artist: 'Artist B' }],
+      nowPlaying: { id: 't1', title: 'Song A', artist: 'Artist A', albumArtUrl: null, isrc: null },
+      queue: [{ id: 't2', title: 'Song B', artist: 'Artist B', albumArtUrl: null, isrc: null }],
     })
+  })
+
+  it('keeps album art and ISRC', () => {
+    const raw = {
+      currently_playing: { id: 't1', name: 'A', album: { images: [{ url: 'art.jpg' }] }, external_ids: { isrc: 'US1' } },
+    }
+    expect(mapQueueResponse(raw).nowPlaying).toMatchObject({ albumArtUrl: 'art.jpg', isrc: 'US1' })
   })
 
   it('returns null nowPlaying and empty queue when nothing is playing', () => {
@@ -23,8 +30,8 @@ describe('mapQueueResponse', () => {
       queue: [{ id: 'e2', name: 'Episode 13', artists: [] }],
     }
     expect(mapQueueResponse(raw)).toEqual({
-      nowPlaying: { id: 'e1', title: 'Episode 12', artist: '' },
-      queue: [{ id: 'e2', title: 'Episode 13', artist: '' }],
+      nowPlaying: { id: 'e1', title: 'Episode 12', artist: '', albumArtUrl: null, isrc: null },
+      queue: [{ id: 'e2', title: 'Episode 13', artist: '', albumArtUrl: null, isrc: null }],
     })
   })
 

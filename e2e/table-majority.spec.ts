@@ -79,7 +79,8 @@ test('two phones at one table split, agree on one answer, and are scored on it',
   await expect(first.getByText('Correct! The correct answer was option 1.')).toBeVisible()
   await expect(choice(first, 'Queen')).toBeDisabled()
   for (const board of [page, display]) {
-    await expect(board.getByRole('row').filter({ hasText: two })).toContainText('1 correct')
+    // The big screen moves to standings about 10 seconds after the reveal.
+    await expect(board.getByRole('row').filter({ hasText: two })).toContainText('1 correct', { timeout: 20_000 })
     await expect(board.getByRole('row').filter({ hasText: one })).toContainText('0 correct')
   }
 })

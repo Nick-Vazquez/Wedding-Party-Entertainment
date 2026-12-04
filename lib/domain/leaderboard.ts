@@ -24,3 +24,12 @@ export function computeLeaderboard(tables: Table[], questions: Question[], answe
     return { ...entry, rank }
   })
 }
+
+// The one scoring rule for the DJ view and the big screen: only revealed questions count.
+export function computeRevealedLeaderboard(
+  tables: Table[],
+  questions: (Question & { revealed: boolean })[],
+  answers: Answer[]
+) {
+  return computeLeaderboard(tables, questions.filter((q) => q.revealed), answers)
+}

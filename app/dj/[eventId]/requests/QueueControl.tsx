@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/browserClient'
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
 import { RequestList } from '@/components/RequestList'
 import { RowAlert } from '@/components/RowAlert'
+import { useSpotifyQueuePoll } from '@/components/useSpotifyQueuePoll'
 import { Button } from '@/components/ui/button'
 import type { RankedRequest } from '@/components/RequestRow'
 
@@ -24,6 +25,7 @@ export default function QueueControl({
   // Seeded from SSR, then kept live: a DJ flipping the toggle on mid-event without
   // reloading this page must start the poller, or the display's mirror stays dead.
   const [queuePublic, setQueuePublic] = useState(spotifyQueuePublic)
+  const needsReconnect = useSpotifyQueuePoll(eventId, djUserId, queuePublic)
 
   useEffect(() => {
     const supabase = createClient()
@@ -38,39 +40,6 @@ export default function QueueControl({
       supabase.removeChannel(channel)
     }
   }, [eventId])
-
-  useEffect(() => {
-    if (!queuePublic) return
-
-    const interval = setInterval(async () => {
-      try {
-        const response = await fetch(`/api/dj/${eventId}/queue-snapshot`, {
-          method: 'POST',
-          body: JSON.stringify({ djUserId }),
-        })
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}))
-          if (body.error === 'RECONNECT_SPOTIFY') {
-            setRowErrors((prev) => ({ ...prev, _poll: 'RECONNECT_SPOTIFY' }))
-          } else {
-            console.error('Queue snapshot poll failed', response.status)
-          }
-        } else {
-          setRowErrors((prev) => {
-            if (!prev._poll) return prev
-            const { _poll, ...rest } = prev
-            return rest
-          })
-        }
-      } catch (err) {
-        console.error('Queue snapshot poll failed', err)
-      }
-    }, 3000)
-
-    return () => {
-      clearInterval(interval)
-    }
-  }, [eventId, djUserId, queuePublic])
 
   useEffect(() => {
     const supabase = createClient()
@@ -125,7 +94,7 @@ export default function QueueControl({
   return (
     <main className="flex flex-col gap-4 p-4">
       <h1 className="text-lg font-semibold">Song requests</h1>
-      {rowErrors._poll === 'RECONNECT_SPOTIFY' && <RowAlert kind="RECONNECT_SPOTIFY" />}
+      {needsReconnect && <RowAlert kind="RECONNECT_SPOTIFY" />}
       <RequestList
         requests={requests}
         showRequesters

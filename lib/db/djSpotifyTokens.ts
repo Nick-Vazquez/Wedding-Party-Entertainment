@@ -33,3 +33,14 @@ export async function getValidAccessToken(djUserId: string): Promise<string | nu
     return null
   }
 }
+
+export async function hasSpotifyConnection(djUserId: string): Promise<boolean> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('dj_spotify_tokens')
+    .select('dj_user_id')
+    .eq('dj_user_id', djUserId)
+    .maybeSingle()
+  if (error) throw error
+  return data !== null
+}

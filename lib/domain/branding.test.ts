@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { parseBranding } from './branding'
 
-const defaults = { showRequesterNames: false, showDjFooter: true }
+const defaults = {
+  showRequesterNames: false,
+  showDjFooter: true,
+  rotationScenes: ['welcome', 'now_playing'],
+  welcomeSeconds: 20,
+  nowPlayingSeconds: 20,
+  announcementSeconds: 60,
+}
 
 describe('parseBranding', () => {
   it('returns defaults for an empty object', () => {
@@ -27,5 +34,14 @@ describe('showDjFooter', () => {
     expect(parseBranding({}).showDjFooter).toBe(true)
     expect(parseBranding({ showDjFooter: 'no' }).showDjFooter).toBe(true)
     expect(parseBranding({ showDjFooter: false }).showDjFooter).toBe(false)
+  })
+})
+
+describe('display settings', () => {
+  it('keeps good values and defaults bad ones field by field', () => {
+    expect(
+      parseBranding({ rotationScenes: ['welcome'], welcomeSeconds: 30, nowPlayingSeconds: 2, announcementSeconds: 'x' })
+    ).toEqual({ ...defaults, rotationScenes: ['welcome'], welcomeSeconds: 30 })
+    expect(parseBranding({ rotationScenes: [] }).rotationScenes).toEqual(defaults.rotationScenes)
   })
 })

@@ -5,7 +5,7 @@ import { uploadFloorplan } from '@/lib/storage/floorplans'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
 import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails, updateEventBranding } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
-import { parseBranding } from '@/lib/domain/branding'
+import { parseBranding, MIN_SECONDS, MAX_SECONDS } from '@/lib/domain/branding'
 import { parseEventStart } from '@/lib/domain/eventTime'
 import EventStartFields from './EventStartFields'
 import Link from 'next/link'
@@ -58,6 +58,20 @@ export default async function SettingsPage({
     'use server'
     await updateEventBranding(eventId, { showDjFooter: formData.get('showDjFooter') === 'on' })
     redirect(`/dj/${eventId}/settings?saved=djfooter`)
+  }
+
+  async function setDisplayAction(formData: FormData) {
+    'use server'
+    const number = (name: string) => Math.round(Number(formData.get(name)))
+    // Parsing applies the defaults to anything out of range.
+    const { rotationScenes, welcomeSeconds, nowPlayingSeconds, announcementSeconds } = parseBranding({
+      rotationScenes: formData.getAll('rotationScenes'),
+      welcomeSeconds: number('welcomeSeconds'),
+      nowPlayingSeconds: number('nowPlayingSeconds'),
+      announcementSeconds: number('announcementSeconds'),
+    })
+    await updateEventBranding(eventId, { rotationScenes, welcomeSeconds, nowPlayingSeconds, announcementSeconds })
+    redirect(`/dj/${eventId}/settings?saved=display`)
   }
 
   async function addTableAction(formData: FormData) {
@@ -286,6 +300,65 @@ export default async function SettingsPage({
           <Link href="/dj/account" className="text-sm text-muted-foreground hover:underline">
             Edit your business profile
           </Link>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Display</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'display' && (
+            <Alert>
+              <AlertDescription>Saved.</AlertDescription>
+            </Alert>
+          )}
+          <form action={setDisplayAction} className="flex flex-col gap-3">
+            {(
+              [
+                ['welcome', 'Rotate Welcome', 'welcomeSeconds', 'Welcome seconds'],
+                ['now_playing', 'Rotate Now playing', 'nowPlayingSeconds', 'Now playing seconds'],
+              ] as const
+            ).map(([scene, label, field, secondsLabel]) => (
+              <div key={scene} className="flex flex-wrap items-center gap-4">
+                <Label>
+                  <input
+                    type="checkbox"
+                    name="rotationScenes"
+                    value={scene}
+                    defaultChecked={branding.rotationScenes.includes(scene)}
+                    className="size-4"
+                  />
+                  {label}
+                </Label>
+                <Label>
+                  {secondsLabel}
+                  <Input
+                    type="number"
+                    name={field}
+                    defaultValue={branding[field]}
+                    min={MIN_SECONDS}
+                    max={MAX_SECONDS}
+                    required
+                    className="w-24"
+                  />
+                </Label>
+              </div>
+            ))}
+            <Label>
+              Announcement seconds
+              <Input
+                type="number"
+                name="announcementSeconds"
+                defaultValue={branding.announcementSeconds}
+                min={MIN_SECONDS}
+                max={MAX_SECONDS}
+                required
+                className="w-24"
+              />
+            </Label>
+            <Button type="submit" className="self-start">Save display settings</Button>
+          </form>
         </CardContent>
       </Card>
 

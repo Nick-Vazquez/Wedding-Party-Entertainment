@@ -16,6 +16,7 @@ export default async function DjEventTabsLayout({
 
   const tabs = [
     { key: 'settings', label: 'Settings', href: `/dj/${eventId}/settings` },
+    { key: 'live', label: 'Live', href: `/dj/${eventId}/live` },
     { key: 'guests', label: 'Guests', href: `/dj/${eventId}/guests` },
     ...(enabledApps.includes('trivia') ? [{ key: 'trivia', label: 'Trivia', href: `/dj/${eventId}/trivia` }] : []),
     ...(enabledApps.includes('song_requests') ? [{ key: 'song-requests', label: 'Song Requests', href: `/dj/${eventId}/song-requests` }] : []),
