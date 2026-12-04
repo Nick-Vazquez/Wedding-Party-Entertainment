@@ -63,3 +63,23 @@ export function parseEventStart(input: LocalDateTime & { timezone: string }):
   if (!isRealDateTime({ date, time })) throw new Error('Invalid date or time.')
   return { startsAt: zonedToUtc(date, time, timezone), timezone }
 }
+
+export function formatEventStart(startsAt: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(startsAt))
+}
+
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const days = Math.floor(total / 86400)
+  const hours = Math.floor(total / 3600) % 24
+  const minutes = Math.floor(total / 60) % 60
+  return `${days ? `${days}d ` : ''}${hours}h ${minutes}m ${total % 60}s`
+}

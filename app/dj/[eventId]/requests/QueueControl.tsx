@@ -98,6 +98,7 @@ export default function QueueControl({
       <RequestList
         requests={requests}
         showRequesters
+        showPreEventTags
         rowAlerts={rowErrors}
         renderActions={(r) => (
           <>

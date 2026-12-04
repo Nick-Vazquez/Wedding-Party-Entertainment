@@ -4,6 +4,9 @@ import Link from 'next/link'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { DjFooter } from '@/components/DjFooter'
 import { eventLinkMetadata } from '@/app/guestMetadata'
+import { PhaseWatcher } from '@/components/PhaseWatcher'
+import { currentPhase } from '@/lib/guestPhase'
+import PreEventHub from './PreEventHub'
 import { Card } from '@/components/ui/card'
 import GuestGate from './GuestGate'
 import TriviaHint from './TriviaHint'
@@ -25,6 +28,18 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
     )
   }
 
+  const { phase, changesAt, now } = currentPhase(event)
+  const watcher = <PhaseWatcher eventId={event.id} changesAt={changesAt} now={now} />
+
+  if (phase === 'pre-event') {
+    return (
+      <>
+        {watcher}
+        <PreEventHub event={event} eventCode={event.joinCode} now={now} />
+      </>
+    )
+  }
+
   const triviaTables = event.enabledApps.includes('trivia') ? await listTablesForEvent(event.id) : null
 
   const links = [
@@ -39,34 +54,37 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
   ]
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
-      <div className="flex items-center gap-3">
-        {event.logoUrl && (
-          <img src={event.logoUrl} alt="" width={48} height={48} className="size-12 rounded object-contain" />
-        )}
-        <div className="flex flex-col">
-          <h1 className="text-xl font-semibold">{event.name}</h1>
-          <span className="text-sm text-muted-foreground">Code {event.joinCode}</span>
+    <>
+      {watcher}
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <div className="flex items-center gap-3">
+          {event.logoUrl && (
+            <img src={event.logoUrl} alt="" width={48} height={48} className="size-12 rounded object-contain" />
+          )}
+          <div className="flex flex-col">
+            <h1 className="text-xl font-semibold">{event.name}</h1>
+            <span className="text-sm text-muted-foreground">Code {event.joinCode}</span>
+          </div>
         </div>
-      </div>
-      <GuestGate eventId={event.id} eventCode={event.originalJoinCode} />
-      {triviaTables && <TriviaHint
-          eventId={event.id}
-          eventCode={event.originalJoinCode}
-          playHref={`/play/${event.joinCode}`}
-          tables={triviaTables}
-        />}
-      <div className="flex flex-col gap-2">
-        {links.map((link) => (
-          <Card key={link.href} className="p-0">
-            <Link href={link.href} className="block p-3">
-              {link.label}
-            </Link>
-          </Card>
-        ))}
-      </div>
-      <DjFooter footer={event.djFooter} />
-    </main>
+        <GuestGate eventId={event.id} eventCode={event.originalJoinCode} />
+        {triviaTables && <TriviaHint
+            eventId={event.id}
+            eventCode={event.originalJoinCode}
+            playHref={`/play/${event.joinCode}`}
+            tables={triviaTables}
+          />}
+        <div className="flex flex-col gap-2">
+          {links.map((link) => (
+            <Card key={link.href} className="p-0">
+              <Link href={link.href} className="block p-3">
+                {link.label}
+              </Link>
+            </Card>
+          ))}
+        </div>
+        <DjFooter footer={event.djFooter} />
+      </main>
+    </>
   )
 }
 

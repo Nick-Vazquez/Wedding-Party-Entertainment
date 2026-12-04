@@ -4,6 +4,8 @@ import { getSessionForEvent } from '@/lib/db/sessions'
 import { listPublicQuestionsForEvent } from '@/lib/db/questions'
 import { listTablesForEvent } from '@/lib/db/tables'
 import { noindexMetadata } from '@/app/guestMetadata'
+import { PhaseWatcher } from '@/components/PhaseWatcher'
+import { currentPhase } from '@/lib/guestPhase'
 import PlayClient from './PlayClient'
 
 export const instant = false
@@ -17,6 +19,21 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
     return <main><p>Session not found. Check the code and try again.</p></main>
   }
 
+  const { phase, changesAt, now } = currentPhase(event)
+  const watcher = <PhaseWatcher eventId={event.id} changesAt={changesAt} now={now} />
+
+  if (phase === 'pre-event') {
+    return (
+      <>
+        {watcher}
+        <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+          <p className="text-sm text-muted-foreground">Trivia isn&apos;t open yet.</p>
+        </main>
+        <DjFooter footer={event.djFooter} />
+      </>
+    )
+  }
+
   // C3: read-only lookup — guests must never trigger the session INSERT path, which
   // is RLS-denied for anonymous visitors. Table QR codes are typically scanned
   // before the DJ opens session control, so "no session yet" is a normal state.
@@ -26,6 +43,7 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
   if (!session) {
     return (
       <>
+        {watcher}
         <main><p>This event hasn&apos;t started yet. Ask your DJ to open session control.</p></main>
         <DjFooter footer={event.djFooter} />
       </>
@@ -38,6 +56,7 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
 
   return (
     <>
+      {watcher}
       <PlayClient
         eventId={event.id}
         eventCode={event.originalJoinCode}

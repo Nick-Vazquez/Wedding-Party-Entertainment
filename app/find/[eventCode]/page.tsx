@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { DjFooter } from '@/components/DjFooter'
 import { eventLinkMetadata } from '@/app/guestMetadata'
+import { PhaseWatcher } from '@/components/PhaseWatcher'
+import { currentPhase } from '@/lib/guestPhase'
 import FindClient from './FindClient'
 
 // This route reads uncached, request-scoped data (getEventByJoinCode() calls
@@ -22,9 +24,19 @@ export default async function FindPage({ params }: { params: Promise<{ eventCode
     return <main><p>Event not found. Check the link and try again.</p></main>
   }
 
+  const { phase, changesAt, now } = currentPhase(event)
+  const published = phase !== 'pre-event' || event.branding.seatingPublished
+
   return (
     <>
-      <FindClient eventId={event.id} eventCode={event.originalJoinCode} />
+      <PhaseWatcher eventId={event.id} changesAt={changesAt} now={now} />
+      {published ? (
+        <FindClient eventId={event.id} eventCode={event.originalJoinCode} />
+      ) : (
+        <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+          <p className="text-sm text-muted-foreground">Seating isn&apos;t published yet.</p>
+        </main>
+      )}
       <DjFooter footer={event.djFooter} />
     </>
   )

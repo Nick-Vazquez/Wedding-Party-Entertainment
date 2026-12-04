@@ -1,4 +1,6 @@
 import { isUuid } from './uuid'
+import type { Branding } from './branding'
+import type { EventPhase } from './eventPhase'
 
 export const MAX_REQUESTER_NAME_LENGTH = 40
 
@@ -26,4 +28,9 @@ export function parseRequesterInput(raw: unknown): RequesterInput | null {
 // A re-request of a pending track names it only if nobody has yet.
 export function claimsRequest(existingName: string | null, requester: Requester | null): boolean {
   return existingName === null && requester !== null
+}
+
+// Guest-facing pages only; the DJ always sees names.
+export function showsRequesterNames(branding: Branding, phase: EventPhase): boolean {
+  return phase === 'pre-event' ? branding.preEventRequesterNames : branding.showRequesterNames
 }

@@ -7,6 +7,7 @@ import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails, updateEve
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { parseBranding, MIN_SECONDS, MAX_SECONDS } from '@/lib/domain/branding'
 import { parseEventStart } from '@/lib/domain/eventTime'
+import { PHASE_OVERRIDES } from '@/lib/domain/eventPhase'
 import EventStartFields from './EventStartFields'
 import JoinCodeCard from './JoinCodeCard'
 import Link from 'next/link'
@@ -59,6 +60,18 @@ export default async function SettingsPage({
     'use server'
     await updateEventBranding(eventId, { showDjFooter: formData.get('showDjFooter') === 'on' })
     redirect(`/dj/${eventId}/settings?saved=djfooter`)
+  }
+
+  async function setGuestPagesAction(formData: FormData) {
+    'use server'
+    // Parsing applies the default to an unknown override.
+    const { phaseOverride } = parseBranding({ phaseOverride: formData.get('phaseOverride') })
+    await updateEventBranding(eventId, {
+      phaseOverride,
+      seatingPublished: formData.get('seatingPublished') === 'on',
+      preEventRequesterNames: formData.get('preEventRequesterNames') === 'on',
+    })
+    redirect(`/dj/${eventId}/settings?saved=guestpages`)
   }
 
   async function setDisplayAction(formData: FormData) {
@@ -230,6 +243,59 @@ export default async function SettingsPage({
 
       <Card>
         <CardHeader>
+          <CardTitle>Guest pages</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'guestpages' && (
+            <Alert>
+              <AlertDescription>Saved.</AlertDescription>
+            </Alert>
+          )}
+          {/* keyed so the uncontrolled defaults follow a save */}
+          <form
+            key={`${branding.phaseOverride}-${branding.seatingPublished}-${branding.preEventRequesterNames}`}
+            action={setGuestPagesAction}
+            className="flex flex-col gap-3"
+          >
+            <Label>
+              Phase
+              <select
+                name="phaseOverride"
+                defaultValue={branding.phaseOverride}
+                className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+              >
+                {PHASE_OVERRIDES.map((value) => (
+                  <option key={value} value={value}>
+                    {{ auto: 'Auto (live 2 hours before start)', 'pre-event': 'Pre-event', live: 'Live' }[value]}
+                  </option>
+                ))}
+              </select>
+            </Label>
+            <Label>
+              <input
+                type="checkbox"
+                name="seatingPublished"
+                defaultChecked={branding.seatingPublished}
+                className="size-4"
+              />
+              Seating published
+            </Label>
+            <Label>
+              <input
+                type="checkbox"
+                name="preEventRequesterNames"
+                defaultChecked={branding.preEventRequesterNames}
+                className="size-4"
+              />
+              Requester names visible before the event
+            </Label>
+            <Button type="submit" className="self-start">Save guest pages</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Song request names</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -246,7 +312,7 @@ export default async function SettingsPage({
                 defaultChecked={branding.showRequesterNames}
                 className="size-4"
               />
-              Show requester names to guests and on the requests display
+              Show requester names to guests and on the requests display during the event
             </Label>
             <Button type="submit">Save names setting</Button>
           </form>

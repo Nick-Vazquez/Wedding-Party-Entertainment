@@ -39,7 +39,8 @@ export async function submitOrVoteRequest(
   eventId: string,
   voterId: string,
   track: Track,
-  requester: Requester | null
+  requester: Requester | null,
+  preEvent: boolean
 ) {
   const existing = await findPendingRequest(eventId, track.providerTrackId)
   if (existing) {
@@ -59,6 +60,7 @@ export async function submitOrVoteRequest(
       isrc: track.isrc,
       requester_guest_id: requester?.guestId ?? null,
       requester_name: requester?.name ?? null,
+      pre_event: preEvent,
     })
     .select('id')
     .single()

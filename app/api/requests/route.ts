@@ -1,4 +1,6 @@
+import { getEventPhaseFields } from '@/lib/db/eventPhaseFields'
 import { getGuestByIdForEvent } from '@/lib/db/guests'
+import { currentPhase } from '@/lib/guestPhase'
 import { submitOrVoteRequest } from '@/lib/db/songRequests'
 import { isTrack } from '@/lib/domain/musicCatalog'
 import { parseRequesterInput, type Requester, type RequesterInput } from '@/lib/domain/requester'
@@ -23,6 +25,15 @@ export async function POST(request: Request) {
     return Response.json({ error: 'invalid request' }, { status: 400 })
   }
 
-  await submitOrVoteRequest(eventId, voterId, track, await resolveRequester(eventId, parseRequesterInput(requester)))
+  const event = await getEventPhaseFields(eventId)
+  if (!event) return Response.json({ error: 'NOT_FOUND' }, { status: 404 })
+
+  await submitOrVoteRequest(
+    eventId,
+    voterId,
+    track,
+    await resolveRequester(eventId, parseRequesterInput(requester)),
+    currentPhase(event).phase === 'pre-event'
+  )
   return Response.json({ ok: true })
 }

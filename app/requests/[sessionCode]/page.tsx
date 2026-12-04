@@ -3,6 +3,9 @@ import { createClient } from '@/lib/supabase/serverClient'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { DjFooter } from '@/components/DjFooter'
 import { noindexMetadata } from '@/app/guestMetadata'
+import { PhaseWatcher } from '@/components/PhaseWatcher'
+import { showsRequesterNames } from '@/lib/domain/requester'
+import { currentPhase } from '@/lib/guestPhase'
 import RequestsPlayClient from './RequestsPlayClient'
 
 // This route reads uncached, request-scoped data (getEventByJoinCode() calls
@@ -24,12 +27,15 @@ export default async function RequestsPlayPage({ params }: { params: Promise<{ s
   // ranked list on their own phones, not just on the big screen.
   const { requests: rankedRequests, votes } = await loadRankedRequests(await createClient(), event.id)
 
+  const { phase, changesAt, now } = currentPhase(event)
+
   return (
     <>
+      <PhaseWatcher eventId={event.id} changesAt={changesAt} now={now} />
       <RequestsPlayClient
         eventId={event.id}
         eventCode={event.originalJoinCode}
-        initialShowRequesterNames={event.branding.showRequesterNames}
+        showRequesterNames={showsRequesterNames(event.branding, phase)}
         initialRequests={rankedRequests}
         initialVotes={votes}
       />

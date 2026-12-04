@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PHASE_OVERRIDES } from './eventPhase'
 
 export const ROTATION_SCENES = ['welcome', 'now_playing'] as const
 export type RotationScene = (typeof ROTATION_SCENES)[number]
@@ -14,6 +15,10 @@ export const brandingSchema = z.object({
   // Hides requester names on the guest list and display. UI only; the DJ always sees them.
   showRequesterNames: z.boolean().catch(false),
   showDjFooter: z.boolean().default(true).catch(true),
+  // Guest pages before the event. `showRequesterNames` above covers the live phase only.
+  phaseOverride: z.enum(PHASE_OVERRIDES).default('auto').catch('auto'),
+  seatingPublished: z.boolean().default(false).catch(false),
+  preEventRequesterNames: z.boolean().default(false).catch(false),
   // Big screen defaults.
   rotationScenes: z.array(z.enum(ROTATION_SCENES)).min(1).default([...ROTATION_SCENES]).catch([...ROTATION_SCENES]),
   welcomeSeconds: seconds(20),

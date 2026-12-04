@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
-import { parseBranding } from '@/lib/domain/branding'
 import { RequestList } from '@/components/RequestList'
 import type { RankedRequest } from '@/components/RequestRow'
 
@@ -13,16 +12,15 @@ export default function DisplayClient({
   eventId,
   initialRequests,
   initialSpotifyQueuePublic,
-  initialShowRequesterNames,
+  showRequesterNames,
 }: {
   eventId: string
   initialRequests: RankedRequest[]
   initialSpotifyQueuePublic: boolean
-  initialShowRequesterNames: boolean
+  showRequesterNames: boolean
 }) {
   const [requests, setRequests] = useState<RankedRequest[]>(initialRequests)
   const [spotifyQueuePublic, setSpotifyQueuePublic] = useState(initialSpotifyQueuePublic)
-  const [showRequesterNames, setShowRequesterNames] = useState(initialShowRequesterNames)
   const [nowPlaying, setNowPlaying] = useState<Track | null>(null)
   const [queue, setQueue] = useState<Track[]>([])
 
@@ -61,9 +59,7 @@ export default function DisplayClient({
     const channel = supabase
       .channel(`event-settings-${eventId}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'events', filter: `id=eq.${eventId}` }, (payload) => {
-        const row = payload.new as { spotify_queue_public: boolean; branding: unknown }
-        setSpotifyQueuePublic(Boolean(row.spotify_queue_public))
-        setShowRequesterNames(parseBranding(row.branding).showRequesterNames)
+        setSpotifyQueuePublic(Boolean((payload.new as { spotify_queue_public: boolean }).spotify_queue_public))
       })
       .subscribe()
 

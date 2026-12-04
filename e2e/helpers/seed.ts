@@ -92,6 +92,14 @@ export async function teardownEvent(seeded: { eventId: string; djUserId: string 
   if (userError) throw userError
 }
 
+export async function updateSeededEvent(
+  eventId: string,
+  patch: { starts_at?: string; timezone?: string; subtitle?: string; enabled_apps?: string[] }
+): Promise<void> {
+  const { error } = await serviceClient().from('events').update(patch).eq('id', eventId)
+  if (error) throw error
+}
+
 export async function seedGuest(eventId: string, name: string, tableId: string | null = null): Promise<{ id: string }> {
   const supabase = serviceClient()
   const { data, error } = await supabase

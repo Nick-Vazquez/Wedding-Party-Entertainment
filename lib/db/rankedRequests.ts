@@ -10,7 +10,7 @@ export async function loadRankedRequests(
 ): Promise<{ requests: RankedRequest[]; votes: Vote[] }> {
   const { data, error } = await supabase
     .from('song_requests')
-    .select('id, spotify_track_id, title, artist, album_art_url, requested_at, requester_name, request_votes(voter_id)')
+    .select('id, spotify_track_id, title, artist, album_art_url, requested_at, requester_name, pre_event, request_votes(voter_id)')
     .eq('event_id', eventId)
     .in('status', statuses)
   if (error) throw error
@@ -26,6 +26,7 @@ export async function loadRankedRequests(
     albumArtUrl: r.album_art_url,
     requestedAt: r.requested_at,
     requesterName: r.requester_name,
+    preEvent: r.pre_event,
   }))
   return { requests: toRankedRequests(pending, votes), votes }
 }

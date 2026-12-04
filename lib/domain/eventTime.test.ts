@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isValidTimeZone, parseEventStart, utcToZoned, zonedToUtc } from './eventTime'
+import { isValidTimeZone, parseEventStart, utcToZoned, zonedToUtc, formatCountdown, formatEventStart } from './eventTime'
 
 const NY = 'America/New_York'
 
@@ -60,5 +60,19 @@ describe('parseEventStart', () => {
     [{ date: '2026-06-01', time: '25:00', timezone: NY }, /date or time/],
   ])('rejects %j', (input, message) => {
     expect(() => parseEventStart(input)).toThrow(message)
+  })
+})
+
+describe('pre-event formatting', () => {
+  it('shows the start in the event timezone', () => {
+    const text = formatEventStart('2026-06-01T23:00:00Z', 'America/New_York')
+    expect(text).toContain('Monday, June 1, 2026')
+    expect(text).toContain('7:00')
+  })
+
+  it('counts down, dropping days once under one and never going negative', () => {
+    expect(formatCountdown(((2 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000) + 999)).toBe('2d 3h 4m 5s')
+    expect(formatCountdown(61_000)).toBe('0h 1m 1s')
+    expect(formatCountdown(-5)).toBe('0h 0m 0s')
   })
 })
