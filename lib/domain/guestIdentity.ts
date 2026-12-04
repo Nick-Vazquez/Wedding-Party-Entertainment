@@ -16,6 +16,16 @@ export function guestNameStorageKey(eventCode: string) {
   return `guestName:${eventCode.toUpperCase()}`
 }
 
+export function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('')
+}
+
 // Pure parse of the `guestId:${eventCode}` localStorage value. Isolated from
 // FindClient so corrupted/malformed localStorage content (device storage
 // edited by hand, a previous schema version, etc.) can be exercised in a unit

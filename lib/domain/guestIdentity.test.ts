@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resolveCachedGuest } from './guestIdentity'
+import { resolveCachedGuest, getInitials } from './guestIdentity'
 
 describe('resolveCachedGuest', () => {
   it('returns found for a valid cached guest', () => {
@@ -21,5 +21,23 @@ describe('resolveCachedGuest', () => {
   it('returns absent for valid JSON with the wrong shape', () => {
     expect(resolveCachedGuest('{}')).toEqual({ state: 'absent' })
     expect(resolveCachedGuest(JSON.stringify({ foo: 'bar' }))).toEqual({ state: 'absent' })
+  })
+})
+
+describe('getInitials', () => {
+  it('takes the first letter of the first two words', () => {
+    expect(getInitials('Jamie Rivera')).toBe('JR')
+  })
+
+  it('takes one letter for a single-word name', () => {
+    expect(getInitials('Jamie')).toBe('J')
+  })
+
+  it('ignores extra whitespace between words', () => {
+    expect(getInitials('  Jamie   Rivera  ')).toBe('JR')
+  })
+
+  it('returns empty string for an empty name', () => {
+    expect(getInitials('')).toBe('')
   })
 })
