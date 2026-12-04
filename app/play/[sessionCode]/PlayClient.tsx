@@ -143,7 +143,13 @@ export default function PlayClient({
   const playingFor = (
     <p className="flex items-center gap-1 text-sm text-muted-foreground">
       Playing for {table.label} ·
-      <Button variant="link" onClick={() => setChanging(true)} className="h-auto p-0">
+      {/* A pick is compared against the seat, so none may happen before it loads. */}
+      <Button
+        variant="link"
+        onClick={() => setChanging(true)}
+        disabled={seatTableId === undefined}
+        className="h-auto p-0"
+      >
         Change
       </Button>
     </p>
