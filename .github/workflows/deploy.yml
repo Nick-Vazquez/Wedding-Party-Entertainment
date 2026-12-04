@@ -1,0 +1,103 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  e2e:
+    # The other jobs chain from this one, so the guard covers them too.
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/e2e.yml
+
+  changes:
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      vercel: ${{ steps.filter.outputs.vercel }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether Vercel needs a deploy
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Diffs against the last successful deploy, not the pushed range, so
+        # changes from a failed run are never dropped.
+        run: |
+          set -euo pipefail
+          deploy=true
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty')
+            if [ -n "$base" ] && git merge-base --is-ancestor "$base" HEAD; then
+              deploy=$(git diff --name-only --no-renames "$base" HEAD | node scripts/needsVercelDeploy.mjs)
+            fi
+          fi
+          echo "vercel=$deploy" >> "$GITHUB_OUTPUT"
+
+  migrate:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+
+      - name: Push migrations
+        # --skip-vault: nothing from config.jsonc may reach prod.
+        run: |
+          supabase link --project-ref ppljmvykiwayhzpcopvg
+          supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
+
+  vercel:
+    needs: [changes, migrate]
+    if: needs.changes.outputs.vercel == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Vercel CLI
+        run: npm i -g vercel@68.6.0
+
+      - name: Deploy to production
+        run: |
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
