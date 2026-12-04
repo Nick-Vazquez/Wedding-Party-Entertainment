@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
-import { rankRequests } from '@/lib/domain/requestRanking'
+import { loadRankedRequests } from '@/lib/db/rankedRequests'
 import { RequestList } from '@/components/RequestList'
 import { RowAlert } from '@/components/RowAlert'
 import { Button } from '@/components/ui/button'
@@ -76,40 +76,9 @@ export default function QueueControl({
     const supabase = createClient()
 
     async function refetch() {
-      const { data: pending, error: pendingError } = await supabase
-        .from('song_requests')
-        .select('id, spotify_track_id, title, artist, album_art_url, requested_at')
-        .eq('event_id', eventId)
-        .eq('status', 'pending')
-      if (pendingError) return
-
-      const { data: voteRows, error: voteError } = await supabase
-        .from('request_votes')
-        .select('request_id, table_id, song_requests!inner(event_id)')
-        .eq('song_requests.event_id', eventId)
-      if (voteError) return
-
-      const pendingRequests = pending.map((r) => ({
-        id: r.id,
-        spotifyTrackId: r.spotify_track_id,
-        title: r.title,
-        artist: r.artist,
-        albumArtUrl: r.album_art_url,
-        requestedAt: r.requested_at,
-      }))
-      const votes = voteRows.map((v: any) => ({ requestId: v.request_id, tableId: v.table_id }))
-
-      const ranked = rankRequests(pendingRequests, votes)
-      const rankedRequests = ranked
-        .map((r) => {
-          const request = pendingRequests.find((req) => req.id === r.requestId)
-          if (!request) return null
-          return { ...request, voteCount: r.voteCount, rank: r.rank }
-        })
-        .filter((r): r is RankedRequest => r !== null)
-        .sort((a, b) => a.rank - b.rank)
-
-      setRequests(rankedRequests)
+      // On a failed refetch keep what's on screen.
+      const next = await loadRankedRequests(supabase, eventId).catch(() => null)
+      if (next) setRequests(next.requests)
     }
 
     const channel = supabase
@@ -159,6 +128,7 @@ export default function QueueControl({
       {rowErrors._poll === 'RECONNECT_SPOTIFY' && <RowAlert kind="RECONNECT_SPOTIFY" />}
       <RequestList
         requests={requests}
+        showRequesters
         rowAlerts={rowErrors}
         renderActions={(r) => (
           <>

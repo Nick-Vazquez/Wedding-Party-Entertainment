@@ -1,27 +1,53 @@
 import { createClient } from '@/lib/supabase/serverClient'
 import { addVote } from './requestVotes'
 import type { Track } from '@/lib/domain/musicCatalog'
+import { claimsRequest, type Requester } from '@/lib/domain/requester'
+
+async function findPendingRequest(eventId: string, providerTrackId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('song_requests')
+    .select('id, requester_name')
+    .eq('event_id', eventId)
+    .eq('spotify_track_id', providerTrackId)
+    .eq('status', 'pending')
+    .maybeSingle()
+  if (error) throw error
+  return data as { id: string; requester_name: string | null } | null
+}
+
+// A request for an already pending track is a vote, and may claim it.
+async function joinPendingRequest(
+  existing: { id: string; requester_name: string | null },
+  voterId: string,
+  requester: Requester | null
+) {
+  if (claimsRequest(existing.requester_name, requester)) {
+    const supabase = await createClient()
+    // The function re-checks "still anonymous", so racing claims can't overwrite.
+    const { error } = await supabase.rpc('claim_song_request', {
+      p_request_id: existing.id,
+      p_guest_id: requester!.guestId,
+      p_name: requester!.name,
+    })
+    if (error) throw error
+  }
+  await addVote(existing.id, voterId)
+}
 
 export async function submitOrVoteRequest(
   eventId: string,
-  tableId: string,
-  track: Track
+  voterId: string,
+  track: Track,
+  requester: Requester | null
 ) {
-  const supabase = await createClient()
-  const { data: existing, error: lookupError } = await supabase
-    .from('song_requests')
-    .select('id')
-    .eq('event_id', eventId)
-    .eq('spotify_track_id', track.providerTrackId)
-    .eq('status', 'pending')
-    .maybeSingle()
-  if (lookupError) throw lookupError
-
+  const existing = await findPendingRequest(eventId, track.providerTrackId)
   if (existing) {
-    await addVote(existing.id, tableId)
+    await joinPendingRequest(existing, voterId, requester)
     return
   }
 
+  const supabase = await createClient()
   const { data: created, error: insertError } = await supabase
     .from('song_requests')
     .insert({
@@ -31,6 +57,8 @@ export async function submitOrVoteRequest(
       artist: track.artist,
       album_art_url: track.albumArtUrl,
       isrc: track.isrc,
+      requester_guest_id: requester?.guestId ?? null,
+      requester_name: requester?.name ?? null,
     })
     .select('id')
     .single()
@@ -40,39 +68,28 @@ export async function submitOrVoteRequest(
     // the partial unique index between our lookup and our insert. Fall back to the
     // dedupe-as-vote path instead of surfacing a failed request to this guest.
     if (insertError.code === '23505') {
-      const { data: winner, error: refetchError } = await supabase
-        .from('song_requests')
-        .select('id')
-        .eq('event_id', eventId)
-        .eq('spotify_track_id', track.providerTrackId)
-        .eq('status', 'pending')
-        .single()
-      if (refetchError) throw refetchError
-      await addVote(winner.id, tableId)
-      return
+      const winner = await findPendingRequest(eventId, track.providerTrackId)
+      if (winner) {
+        await joinPendingRequest(winner, voterId, requester)
+        return
+      }
     }
     throw insertError
   }
 
-  await addVote(created.id, tableId)
+  await addVote(created.id, voterId)
 }
 
-export async function listPendingRequestsForEvent(eventId: string) {
+export async function isPendingRequest(requestId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('song_requests')
-    .select('id, spotify_track_id, title, artist, album_art_url, requested_at')
-    .eq('event_id', eventId)
+    .select('id')
+    .eq('id', requestId)
     .eq('status', 'pending')
+    .maybeSingle()
   if (error) throw error
-  return data.map((r) => ({
-    id: r.id,
-    spotifyTrackId: r.spotify_track_id,
-    title: r.title,
-    artist: r.artist,
-    albumArtUrl: r.album_art_url,
-    requestedAt: r.requested_at,
-  }))
+  return data !== null
 }
 
 // Lets the accept/reject routes authorize the caller against the request's owning

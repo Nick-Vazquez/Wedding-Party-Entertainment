@@ -1,7 +1,6 @@
+import { loadRankedRequests } from '@/lib/db/rankedRequests'
+import { createClient } from '@/lib/supabase/serverClient'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
-import { listPendingRequestsForEvent } from '@/lib/db/songRequests'
-import { listVotesForEvent } from '@/lib/db/requestVotes'
-import { rankRequests } from '@/lib/domain/requestRanking'
 import { noindexMetadata } from '@/app/guestMetadata'
 import DisplayClient from './DisplayClient'
 
@@ -20,24 +19,14 @@ export default async function RequestsDisplayPage({ params }: { params: Promise<
     return <main><p>Session not found.</p></main>
   }
 
-  const requests = await listPendingRequestsForEvent(event.id)
-  const votes = await listVotesForEvent(event.id)
-  const ranked = rankRequests(requests, votes)
-
-  const rankedRequests = ranked
-    .map((r) => {
-      const request = requests.find((req) => req.id === r.requestId)
-      if (!request) return null
-      return { ...request, voteCount: r.voteCount, rank: r.rank }
-    })
-    .filter((r): r is NonNullable<typeof r> => r !== null)
-    .sort((a, b) => a.rank - b.rank)
+  const { requests: rankedRequests } = await loadRankedRequests(await createClient(), event.id)
 
   return (
     <DisplayClient
       eventId={event.id}
       initialRequests={rankedRequests}
       initialSpotifyQueuePublic={event.spotifyQueuePublic}
+      initialShowRequesterNames={event.branding.showRequesterNames}
     />
   )
 }

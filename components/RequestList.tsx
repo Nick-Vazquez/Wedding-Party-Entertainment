@@ -7,12 +7,14 @@ export function RequestList({
   emptyMessage,
   renderActions,
   rowAlerts,
+  showRequesters,
 }: {
   requests: RankedRequest[]
   size?: 'default' | 'display'
   emptyMessage?: string
   renderActions?: (request: RankedRequest) => React.ReactNode
   rowAlerts?: Record<string, string>
+  showRequesters?: boolean
 }) {
   if (requests.length === 0) {
     return emptyMessage ? <p className="text-sm text-muted-foreground">{emptyMessage}</p> : null
@@ -27,6 +29,7 @@ export function RequestList({
           size={size}
           alert={rowAlerts?.[request.id] as RowAlertKind | undefined}
           actions={renderActions?.(request)}
+          showRequester={showRequesters}
         />
       ))}
     </div>

@@ -26,7 +26,7 @@ describe('buildEventConfig', () => {
       subtitle: 'Sam and Alex',
       startsAt: '2026-06-01T23:00:00+00:00',
       timezone: 'America/New_York',
-      branding: {},
+      branding: { showRequesterNames: false },
     })
   })
 
@@ -48,7 +48,7 @@ describe('buildEventConfig', () => {
       subtitle: null,
       startsAt: null,
       timezone: null,
-      branding: {},
+      branding: { showRequesterNames: false },
     })
   })
 })

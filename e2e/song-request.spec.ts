@@ -1,16 +1,14 @@
-// Covers the guest request/upvote loop and the two DB-level dedupe guarantees in
-// lib/db/songRequests.ts / lib/db/requestVotes.ts.
+// Covers the guest request/upvote loop, requester names, and the dedupe/claim
+// guarantees in lib/db/songRequests.ts / lib/db/requestVotes.ts.
 //
-// Spotify search note: app/api/music/search/route.ts (searchTracks) calls the
-// real Spotify Web API with no mock/test mode, which isn't viable to exercise
-// deterministically in CI. Instead of driving the search UI, every test here
-// POSTs straight to /api/requests — the same endpoint RequestsPlayClient's
-// "Request"/"Upvote" buttons call — and verifies the result either through the
-// guest page's Supabase Realtime refetch (test 1) or through a fresh page load
-// (tests 2 and 3). This still exercises the full submitOrVoteRequest/addVote
-// DB path; it only skips the Spotify lookup itself.
+// Spotify search note: app/api/music/search/route.ts calls the real Spotify Web
+// API with no mock mode. UI-driven tests stub that route in the browser; the
+// rest POST straight to the request/vote endpoints.
 import { createClient } from '@supabase/supabase-js'
+import { randomUUID } from 'node:crypto'
+import type { Browser, Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
+import { seedGuest, type SeededEvent } from './helpers/seed'
 import { waitForMagicLink } from './helpers/mailpit'
 
 function uniqueTrack(label: string) {
@@ -29,7 +27,7 @@ function uniqueTrack(label: string) {
 // not one text node — so a single getByText(/title.*votes/) regex can never
 // match. Scope to the card, then assert the vote-count paragraph within it
 // (format is "N votes", no parentheses).
-function requestCard(locatorRoot: import('@playwright/test').Page, title: string) {
+function requestCard(locatorRoot: Page, title: string) {
   return locatorRoot.locator('[data-slot="card"]').filter({ hasText: title })
 }
 
@@ -49,116 +47,167 @@ async function djEmailFor(djUserId: string): Promise<string> {
   return data.user.email
 }
 
-test('guest requests a track, another table upvotes it, DJ rejects it off the pending list', async ({
-  page,
+async function openGuest(browser: Browser, event: SeededEvent) {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(`/requests/${event.joinCode}`)
+  await page.waitForLoadState('networkidle')
+  return { context, page }
+}
+
+async function requestViaUi(page: Page, track: ReturnType<typeof uniqueTrack>) {
+  await page.route('**/api/music/search*', (route) => route.fulfill({ json: { tracks: [track] } }))
+  await page.getByPlaceholder('Search for a song...').fill(track.title)
+  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('button', { name: 'Request', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Requested!' })).toBeVisible()
+}
+
+async function loginAsDj(page: Page, event: SeededEvent) {
+  const email = await djEmailFor(event.djUserId)
+  await page.goto('/dj/login')
+  await page.getByPlaceholder('you@example.com').fill(email)
+  await page.getByRole('button', { name: 'Send magic link' }).click()
+  await page.waitForLoadState('networkidle')
+  const magicLink = await waitForMagicLink({
+    baseUrl: process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324',
+    email,
+  })
+  await page.goto(magicLink)
+  await expect(page).toHaveURL(/\/dj$/)
+}
+
+function postRequest(page: Page, event: SeededEvent, track: object, requester?: object, voterId = randomUUID()) {
+  return page.request.post('/api/requests', { data: { eventId: event.eventId, voterId, requester, track } })
+}
+
+test('linked, freeform and anonymous requests, a second voter, and the names toggle', async ({
   browser,
   seededEvent,
 }) => {
-  const track = uniqueTrack('core-loop')
+  await seedGuest(seededEvent.eventId, 'Sarah Connor', seededEvent.tables[0].id)
+  const linkedTrack = uniqueTrack('linked')
+  const freeTrack = uniqueTrack('freeform')
+  const anonTrack = uniqueTrack('anonymous')
 
-  // Guest A picks a table, then "requests" the track via the API (see Spotify
-  // note above) while watching the page that should pick it up over Realtime.
-  await page.goto(`/requests/${seededEvent.joinCode}`)
-  await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: seededEvent.tables[0].label }).click()
-  await expect(page.getByRole('heading', { name: 'Request a song' })).toBeVisible()
+  const linked = await openGuest(browser, seededEvent)
+  await expect(linked.page.getByRole('button', { name: 'Change table' })).toHaveCount(0)
+  await linked.page.getByRole('button', { name: 'Add your name' }).click()
+  await linked.page.getByLabel('Your name').fill('Sarah')
+  await linked.page.getByRole('button', { name: 'Sarah Connor' }).click()
+  await expect(linked.page.getByText('Requesting as Sarah Connor')).toBeVisible()
+  await requestViaUi(linked.page, linkedTrack)
 
-  await page.request.post('/api/requests', {
-    data: { eventId: seededEvent.eventId, tableId: seededEvent.tables[0].id, track },
-  })
+  const free = await openGuest(browser, seededEvent)
+  await free.page.getByRole('button', { name: 'Add your name' }).click()
+  await free.page.getByLabel('Your name').fill('  Dave  ')
+  await free.page.getByRole('button', { name: 'Save' }).click()
+  await expect(free.page.getByText('Requesting as Dave')).toBeVisible()
+  // Saved on the device, so it survives a reload.
+  await free.page.reload()
+  await expect(free.page.getByText('Requesting as Dave')).toBeVisible()
+  await requestViaUi(free.page, freeTrack)
 
-  await expect(requestCard(page, track.title).getByText('1 votes', { exact: true })).toBeVisible()
+  const anon = await openGuest(browser, seededEvent)
+  await requestViaUi(anon.page, anonTrack)
 
-  // Guest B, at a different table, upvotes the same track.
-  const guestBContext = await browser.newContext()
-  const guestBPage = await guestBContext.newPage()
-  await guestBPage.goto(`/requests/${seededEvent.joinCode}`)
-  await guestBPage.getByRole('button', { name: seededEvent.tables[1].label }).click()
+  // A second device votes; its vote persists across a reload.
+  const linkedCard = requestCard(anon.page, linkedTrack.title).filter({ hasText: 'votes' })
+  await expect(linkedCard.getByText('1 votes', { exact: true })).toBeVisible()
+  await linkedCard.getByRole('button', { name: 'Upvote' }).click()
+  await expect(linkedCard.getByText('2 votes', { exact: true })).toBeVisible()
+  await anon.page.reload()
+  await expect(requestCard(anon.page, linkedTrack.title).getByRole('button', { name: 'Upvoted' })).toBeVisible()
 
-  await expect(requestCard(guestBPage, track.title).getByText('1 votes', { exact: true })).toBeVisible()
-  await guestBPage.getByRole('button', { name: 'Upvote' }).click()
-  await expect(guestBPage.getByRole('button', { name: 'Upvoted' })).toBeVisible()
+  // Toggle off by default.
+  await expect(anon.page.getByText('requested by')).toHaveCount(0)
+  const display = await openGuest(browser, seededEvent)
+  await display.page.goto(`/requests/${seededEvent.joinCode}/display`)
+  await display.page.waitForLoadState('networkidle')
+  await expect(requestCard(display.page, linkedTrack.title)).toBeVisible()
+  await expect(display.page.getByText('requested by')).toHaveCount(0)
 
-  // Guest A's page should see the vote count bump via Realtime too.
-  await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
+  const dj = await openGuest(browser, seededEvent)
+  await loginAsDj(dj.page, seededEvent)
+  await dj.page.goto(`/dj/${seededEvent.eventId}/requests`)
+  await expect(requestCard(dj.page, linkedTrack.title).getByText('requested by Sarah Connor')).toBeVisible()
+  await expect(requestCard(dj.page, freeTrack.title).getByText('requested by Dave')).toBeVisible()
+  await expect(requestCard(dj.page, anonTrack.title)).toBeVisible()
+  await expect(requestCard(dj.page, anonTrack.title).getByText('requested by')).toHaveCount(0)
 
-  // DJ logs in (magic link, reusing the dj-login.spec.ts pattern) as the auth
-  // user that actually owns this seeded event, then rejects the request.
-  const djEmail = await djEmailFor(seededEvent.djUserId)
-  const djContext = await browser.newContext()
-  const djPage = await djContext.newPage()
+  // Turning the toggle on reaches open guest and display pages without a reload.
+  await dj.page.goto(`/dj/${seededEvent.eventId}/settings`)
+  await dj.page.getByLabel('Show requester names').check()
+  await dj.page.getByRole('button', { name: 'Save names setting' }).click()
+  await expect(dj.page).toHaveURL(/saved=requesternames/)
+  await expect(dj.page.getByLabel('Show requester names')).toBeChecked()
+  for (const { page } of [anon, display]) {
+    await expect(requestCard(page, freeTrack.title).getByText('requested by Dave')).toBeVisible()
+  }
 
-  await djPage.goto('/dj/login')
-  await djPage.getByPlaceholder('you@example.com').fill(djEmail)
-  await djPage.getByRole('button', { name: 'Send magic link' }).click()
-  await djPage.waitForLoadState('networkidle')
+  // Rejected requests leave the pending list over Realtime.
+  await dj.page.goto(`/dj/${seededEvent.eventId}/requests`)
+  await requestCard(dj.page, anonTrack.title).getByRole('button', { name: 'Reject' }).click()
+  await expect(requestCard(anon.page, anonTrack.title).filter({ hasText: 'votes' })).toHaveCount(0)
 
-  const magicLink = await waitForMagicLink({
-    baseUrl: process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324',
-    email: djEmail,
-  })
-  await djPage.goto(magicLink)
-  await expect(djPage).toHaveURL(/\/dj$/)
-
-  await djPage.goto(`/dj/${seededEvent.eventId}/requests`)
-  await expect(requestCard(djPage, track.title).getByText('2 votes', { exact: true })).toBeVisible()
-  await djPage.getByRole('button', { name: 'Reject' }).click()
-
-  // Rejected requests move out of status='pending', so guest A's Realtime
-  // refetch should drop it from the pending list.
-  await expect(requestCard(page, track.title)).toHaveCount(0)
-
-  await guestBContext.close()
-  await djContext.close()
+  for (const { context } of [linked, free, anon, display, dj]) await context.close()
 })
 
-test('two concurrent requests for the same track from different tables collapse into one row with two votes', async ({
+test('only a named re-request claims an anonymous request, and the first requester is kept', async ({
   page,
   seededEvent,
 }) => {
+  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!)
+  const track = uniqueTrack('claim')
+  const stored = async () => {
+    const { data, error } = await admin
+      .from('song_requests')
+      .select('id, requester_name, requester_guest_id')
+      .eq('spotify_track_id', track.providerTrackId)
+      .single()
+    if (error) throw error
+    return data
+  }
+
+  // A guest ID that isn't on this event's list leaves the request anonymous.
+  await postRequest(page, seededEvent, track, { guestId: randomUUID() })
+  const created = await stored()
+  expect(created.requester_name).toBeNull()
+
+  const upvote = await page.request.post(`/api/requests/${created.id}/vote`, { data: { voterId: randomUUID() } })
+  expect(upvote.ok()).toBe(true)
+  expect((await stored()).requester_name).toBeNull()
+
+  const guest = await seedGuest(seededEvent.eventId, 'Kyle Reese')
+  await postRequest(page, seededEvent, track, { guestId: guest.id })
+  expect(await stored()).toMatchObject({ requester_name: 'Kyle Reese', requester_guest_id: guest.id })
+
+  await postRequest(page, seededEvent, track, { name: 'Someone Else' })
+  expect((await stored()).requester_name).toBe('Kyle Reese')
+})
+
+test('concurrent requests for one track collapse into one row with two votes', async ({ page, seededEvent }) => {
   const track = uniqueTrack('race')
 
-  // Fired concurrently (not sequential UI clicks) so both land inside the
-  // lookup-then-insert window submitOrVoteRequest guards against via the
-  // song_requests_pending_track_idx unique index + 23505 fallback-to-vote path.
-  await Promise.all([
-    page.request.post('/api/requests', {
-      data: { eventId: seededEvent.eventId, tableId: seededEvent.tables[0].id, track },
-    }),
-    page.request.post('/api/requests', {
-      data: { eventId: seededEvent.eventId, tableId: seededEvent.tables[1].id, track },
-    }),
-  ])
+  // Both land inside the lookup-then-insert window submitOrVoteRequest guards via
+  // the song_requests_pending_track_idx unique index + 23505 fallback.
+  await Promise.all([postRequest(page, seededEvent, track), postRequest(page, seededEvent, track)])
 
   await page.goto(`/requests/${seededEvent.joinCode}`)
-  await page.getByRole('button', { name: seededEvent.tables[0].label }).click()
-
-  // Exactly one row for the track, with both tables' votes counted on it.
   await expect(requestCard(page, track.title)).toHaveCount(1)
   await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
 })
 
-test('voting twice from the same table only counts once', async ({ page, seededEvent }) => {
+test('voting twice from the same device only counts once', async ({ page, seededEvent }) => {
   const track = uniqueTrack('dedupe')
+  const voterId = randomUUID()
 
-  // Table 0 creates the pending request; table 1 "votes" twice concurrently.
-  await page.request.post('/api/requests', {
-    data: { eventId: seededEvent.eventId, tableId: seededEvent.tables[0].id, track },
-  })
+  await postRequest(page, seededEvent, track)
   await Promise.all([
-    page.request.post('/api/requests', {
-      data: { eventId: seededEvent.eventId, tableId: seededEvent.tables[1].id, track },
-    }),
-    page.request.post('/api/requests', {
-      data: { eventId: seededEvent.eventId, tableId: seededEvent.tables[1].id, track },
-    }),
+    postRequest(page, seededEvent, track, undefined, voterId),
+    postRequest(page, seededEvent, track, undefined, voterId),
   ])
 
   await page.goto(`/requests/${seededEvent.joinCode}`)
-  await page.getByRole('button', { name: seededEvent.tables[0].label }).click()
-
-  // Table 0's implicit vote (from creating the request) + table 1's single
-  // deduped vote = 2, not 3 — request_votes' (request_id, table_id) upsert
-  // with ignoreDuplicates swallows table 1's second POST as a no-op.
   await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
 })

@@ -1,17 +1,41 @@
+export type PendingRequest = {
+  id: string
+  spotifyTrackId: string
+  title: string
+  artist: string
+  albumArtUrl: string | null
+  requestedAt: string
+  requesterName: string | null
+}
+
+export type RankedRequest = PendingRequest & { voteCount: number; rank: number }
+
+export type Vote = { requestId: string; voterId: string }
+
+// Full rows in rank order.
+export function toRankedRequests(requests: PendingRequest[], votes: Vote[]): RankedRequest[] {
+  const byId = new Map(requests.map((r) => [r.id, r]))
+  return rankRequests(requests, votes).map(({ requestId, voteCount, rank }) => ({
+    ...byId.get(requestId)!,
+    voteCount,
+    rank,
+  }))
+}
+
 export function rankRequests(
   requests: Array<{ id: string; requestedAt: string }>,
-  votes: Array<{ requestId: string; tableId: string }>
+  votes: Vote[]
 ): Array<{ requestId: string; voteCount: number; rank: number }> {
-  const voteCountMap = new Map<string, number>()
+  const voters = new Map<string, Set<string>>()
 
-  votes.forEach((vote) => {
-    voteCountMap.set(vote.requestId, (voteCountMap.get(vote.requestId) ?? 0) + 1)
+  votes.forEach(({ requestId, voterId }) => {
+    voters.set(requestId, (voters.get(requestId) ?? new Set()).add(voterId))
   })
 
   const entries = requests.map((request) => ({
     requestId: request.id,
     requestedAt: request.requestedAt,
-    voteCount: voteCountMap.get(request.id) ?? 0,
+    voteCount: voters.get(request.id)?.size ?? 0,
   }))
 
   const sorted = [...entries].sort(

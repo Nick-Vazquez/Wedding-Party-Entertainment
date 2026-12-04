@@ -3,8 +3,9 @@ import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
 import { getEnabledApps, setEnabledApps, type AppKey } from '@/lib/db/eventApps'
 import { uploadFloorplan } from '@/lib/storage/floorplans'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
-import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails } from '@/lib/db/events'
+import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails, updateEventBranding } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
+import { parseBranding } from '@/lib/domain/branding'
 import { parseEventStart } from '@/lib/domain/eventTime'
 import EventStartFields from './EventStartFields'
 import { redirect } from 'next/navigation'
@@ -34,15 +35,22 @@ export default async function SettingsPage({
 
   const { data: eventSettings } = await supabase
     .from('events')
-    .select('spotify_queue_public')
+    .select('spotify_queue_public, branding')
     .eq('id', eventId)
     .single()
   const spotifyQueuePublic = Boolean(eventSettings?.spotify_queue_public)
+  const branding = parseBranding(eventSettings?.branding)
 
   async function setSpotifyQueuePublicAction(formData: FormData) {
     'use server'
     await setSpotifyQueuePublic(eventId, formData.get('spotifyQueuePublic') === 'on')
     redirect(`/dj/${eventId}/settings?saved=spotify`)
+  }
+
+  async function setShowRequesterNamesAction(formData: FormData) {
+    'use server'
+    await updateEventBranding(eventId, { showRequesterNames: formData.get('showRequesterNames') === 'on' })
+    redirect(`/dj/${eventId}/settings?saved=requesternames`)
   }
 
   async function addTableAction(formData: FormData) {
@@ -192,6 +200,31 @@ export default async function SettingsPage({
               Song Requests
             </Label>
             <Button type="submit">Save</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Song request names</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {saved === 'requesternames' && (
+            <Alert>
+              <AlertDescription>Saved.</AlertDescription>
+            </Alert>
+          )}
+          <form action={setShowRequesterNamesAction} className="flex flex-col gap-3">
+            <Label>
+              <input
+                type="checkbox"
+                name="showRequesterNames"
+                defaultChecked={branding.showRequesterNames}
+                className="size-4"
+              />
+              Show requester names to guests and on the requests display
+            </Label>
+            <Button type="submit">Save names setting</Button>
           </form>
         </CardContent>
       </Card>

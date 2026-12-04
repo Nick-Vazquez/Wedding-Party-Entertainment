@@ -2,7 +2,10 @@ import { z } from 'zod'
 
 // Shared by the setup pane and guest pages. Give every field added here its own
 // `.catch(default)`, so one bad value doesn't reset the rest.
-export const brandingSchema = z.object({})
+export const brandingSchema = z.object({
+  // Hides requester names on the guest list and display. UI only; the DJ always sees them.
+  showRequesterNames: z.boolean().catch(false),
+})
 
 export type Branding = z.infer<typeof brandingSchema>
 

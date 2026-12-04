@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import {
+  ensureVoterId,
   migrateDeviceState,
   readDeviceState,
   updateDeviceState,
   type DeviceState,
 } from '@/lib/domain/guestIdentity'
+import { isUuid } from '@/lib/domain/uuid'
 
 // The native `storage` event only fires in other tabs; this covers this one.
 const CHANGE_EVENT = 'device-state-change'
@@ -44,4 +46,17 @@ export function useDeviceState(eventId: string, eventCode: string) {
   )
 
   return { state, update }
+}
+
+// null until hydrated; creates and saves the ID on first use.
+export function useVoterId(eventId: string, eventCode: string): string | null {
+  const { state, update } = useDeviceState(eventId, eventCode)
+  const voterId = state && isUuid(state.voterId) ? state.voterId : null
+  const missing = state !== null && voterId === null
+
+  useEffect(() => {
+    if (missing) update({ voterId: ensureVoterId(window.localStorage, { eventId, eventCode }) })
+  }, [missing, update, eventId, eventCode])
+
+  return voterId
 }

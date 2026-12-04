@@ -2,34 +2,34 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
-import { rankRequests } from '@/lib/domain/requestRanking'
-import { TablePicker } from '@/components/TablePicker'
+import { loadRankedRequests } from '@/lib/db/rankedRequests'
+import RequesterName from './RequesterName'
 import { RequestList } from '@/components/RequestList'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useDeviceState } from '@/components/useDeviceState'
+import { useDeviceState, useVoterId } from '@/components/useDeviceState'
 import type { RankedRequest } from '@/components/RequestRow'
 import type { Track } from '@/lib/domain/musicCatalog'
-
-type Table = { id: string; label: string }
-type Vote = { requestId: string; tableId: string }
+import type { Vote } from '@/lib/domain/requestRanking'
+import { parseBranding } from '@/lib/domain/branding'
 
 export default function RequestsPlayClient({
   eventId,
   eventCode,
-  tables,
   initialRequests,
   initialVotes,
+  initialShowRequesterNames,
 }: {
   eventId: string
   eventCode: string
-  tables: Table[]
   initialRequests: RankedRequest[]
   initialVotes: Vote[]
+  initialShowRequesterNames: boolean
 }) {
   const { state: device, update } = useDeviceState(eventId, eventCode)
-  const tableId = device?.tableId ?? null
+  const voterId = useVoterId(eventId, eventCode)
+  const [showRequesterNames, setShowRequesterNames] = useState(initialShowRequesterNames)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Track[]>([])
   const [searching, setSearching] = useState(false)
@@ -41,46 +41,16 @@ export default function RequestsPlayClient({
   const [voteError, setVoteError] = useState(false)
 
   // Live ranked list: mirrors DisplayClient's refetch-and-rerank block so a guest's
-  // phone updates as other tables request and vote.
+  // phone updates as other guests request and vote.
   useEffect(() => {
     const supabase = createClient()
 
     async function refetch() {
-      const { data: pending, error: pendingError } = await supabase
-        .from('song_requests')
-        .select('id, spotify_track_id, title, artist, album_art_url, requested_at')
-        .eq('event_id', eventId)
-        .eq('status', 'pending')
-      if (pendingError) return
-
-      const { data: voteRows, error: voteFetchError } = await supabase
-        .from('request_votes')
-        .select('request_id, table_id, song_requests!inner(event_id)')
-        .eq('song_requests.event_id', eventId)
-      if (voteFetchError) return
-
-      const pendingRequests = pending.map((r) => ({
-        id: r.id,
-        spotifyTrackId: r.spotify_track_id,
-        title: r.title,
-        artist: r.artist,
-        albumArtUrl: r.album_art_url,
-        requestedAt: r.requested_at,
-      }))
-      const nextVotes: Vote[] = voteRows.map((v: any) => ({ requestId: v.request_id, tableId: v.table_id }))
-
-      const ranked = rankRequests(pendingRequests, nextVotes)
-      const rankedRequests = ranked
-        .map((r) => {
-          const request = pendingRequests.find((req) => req.id === r.requestId)
-          if (!request) return null
-          return { ...request, voteCount: r.voteCount, rank: r.rank }
-        })
-        .filter((r): r is RankedRequest => r !== null)
-        .sort((a, b) => a.rank - b.rank)
-
-      setRequests(rankedRequests)
-      setVotes(nextVotes)
+      // On a failed refetch keep what's on screen.
+      const next = await loadRankedRequests(supabase, eventId).catch(() => null)
+      if (!next) return
+      setRequests(next.requests)
+      setVotes(next.votes)
     }
 
     const channel = supabase
@@ -91,20 +61,15 @@ export default function RequestsPlayClient({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'request_votes' }, () => {
         refetch()
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'events', filter: `id=eq.${eventId}` }, (payload) => {
+        setShowRequesterNames(parseBranding((payload.new as { branding: unknown }).branding).showRequesterNames)
+      })
       .subscribe()
 
     return () => {
       supabase.removeChannel(channel)
     }
   }, [eventId])
-
-  function joinTable(id: string) {
-    update({ tableId: id })
-  }
-
-  function changeTable() {
-    update({ tableId: null })
-  }
 
   async function search(e: React.FormEvent) {
     e.preventDefault()
@@ -123,58 +88,43 @@ export default function RequestsPlayClient({
     }
   }
 
-  async function postRequest(track: Track) {
-    const response = await fetch('/api/requests', {
-      method: 'POST',
-      body: JSON.stringify({ eventId, tableId, track }),
-    })
+  async function post(url: string, body: object) {
+    const response = await fetch(url, { method: 'POST', body: JSON.stringify(body) })
     if (!response.ok) throw new Error('request failed')
   }
 
   async function requestTrack(track: Track) {
-    if (!tableId) return
+    if (!voterId) return
     setSubmitError(false)
+    const requester = device?.guestId
+      ? { guestId: device.guestId }
+      : device?.guestName
+        ? { name: device.guestName }
+        : undefined
     try {
-      await postRequest(track)
+      await post('/api/requests', { eventId, voterId, requester, track })
       setSubmittedTrackId(track.providerTrackId)
     } catch {
       setSubmitError(true)
     }
   }
 
-  // Upvoting reuses POST /api/requests: the track is already pending for this
-  // event, so the endpoint's dedupe-as-vote path records a vote for this table.
   async function upvote(request: RankedRequest) {
-    if (!tableId) return
+    if (!voterId) return
     setVoteError(false)
     try {
-      await postRequest({
-        provider: 'spotify',
-        providerTrackId: request.spotifyTrackId,
-        title: request.title,
-        artist: request.artist,
-        albumArtUrl: request.albumArtUrl,
-        isrc: null, // not loaded into the ranked list; an upvote only adds a vote
-      })
+      await post(`/api/requests/${request.id}/vote`, { voterId })
     } catch {
       setVoteError(true)
     }
   }
 
-  if (!tableId) {
-    return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
-        <h1 className="text-xl font-semibold">Pick your table</h1>
-        <TablePicker tables={tables} onPick={joinTable} />
-      </main>
-    )
-  }
-
-  const votedRequestIds = new Set(votes.filter((v) => v.tableId === tableId).map((v) => v.requestId))
+  const votedRequestIds = new Set(votes.filter((v) => v.voterId === voterId).map((v) => v.requestId))
 
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
       <h1 className="text-xl font-semibold">Request a song</h1>
+      {device && <RequesterName eventCode={eventCode} name={device.guestName} onSave={update} />}
       <form onSubmit={search} className="flex gap-2">
         <Input
           value={query}
@@ -203,6 +153,7 @@ export default function RequestsPlayClient({
                 size="sm"
                 variant={submittedTrackId === track.providerTrackId ? 'secondary' : 'default'}
                 onClick={() => requestTrack(track)}
+                disabled={!voterId}
               >
                 {submittedTrackId === track.providerTrackId ? 'Requested!' : 'Request'}
               </Button>
@@ -215,23 +166,20 @@ export default function RequestsPlayClient({
       <h2 className="text-lg font-semibold">Up for request</h2>
       <RequestList
         requests={requests}
+        showRequesters={showRequesterNames}
         emptyMessage="No requests yet — be the first."
         renderActions={(request) => (
           <Button
             size="sm"
             variant={votedRequestIds.has(request.id) ? 'secondary' : 'default'}
             onClick={() => upvote(request)}
-            disabled={votedRequestIds.has(request.id)}
+            disabled={!voterId || votedRequestIds.has(request.id)}
           >
             {votedRequestIds.has(request.id) ? 'Upvoted' : 'Upvote'}
           </Button>
         )}
       />
       {voteError && <p className="text-sm text-destructive">Couldn&apos;t register your vote, try again.</p>}
-
-      <Button variant="outline" onClick={changeTable} className="self-start">
-        Change table
-      </Button>
     </main>
   )
 }

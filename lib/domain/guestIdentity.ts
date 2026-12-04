@@ -1,3 +1,5 @@
+import { isUuid, randomUuid } from './uuid'
+
 // All guest state a device keeps for an event, shared by every guest-facing page.
 export type DeviceState = {
   guestId: string | null // set only when linked to a guest record
@@ -105,4 +107,14 @@ export function migrateDeviceState(store: KeyValueStore, ids: DeviceKeyIds): voi
   if (Object.values(legacyKeys(ids)).some((key) => store.getItem(key) !== null)) {
     updateDeviceState(store, ids, {})
   }
+}
+
+// "Person" means device: one random ID per event, used to count votes. Created on
+// first use; a corrupted value is replaced.
+export function ensureVoterId(store: KeyValueStore, ids: DeviceKeyIds): string {
+  const { voterId } = readDeviceState(store, ids)
+  if (isUuid(voterId)) return voterId
+  const next = randomUuid()
+  updateDeviceState(store, ids, { voterId: next })
+  return next
 }

@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/serverClient'
 import { generateJoinCode } from '@/lib/domain/joinCode'
+import type { Branding } from '@/lib/domain/branding'
 
 export async function createEvent(name: string, djUserId: string) {
   const supabase = await createClient()
@@ -65,6 +66,18 @@ export async function updateEventDetails(
       starts_at: details.startsAt,
       timezone: details.timezone,
     })
+    .eq('id', eventId)
+  if (error) throw error
+}
+
+// Merges into the stored object so one form can't wipe another's branding fields.
+export async function updateEventBranding(eventId: string, patch: Partial<Branding>): Promise<void> {
+  const supabase = await createClient()
+  const { data, error: readError } = await supabase.from('events').select('branding').eq('id', eventId).single()
+  if (readError) throw readError
+  const { error } = await supabase
+    .from('events')
+    .update({ branding: { ...(data.branding as object), ...patch } })
     .eq('id', eventId)
   if (error) throw error
 }

@@ -1,28 +1,22 @@
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { RowAlert, type RowAlertKind } from '@/components/RowAlert'
+import type { RankedRequest } from '@/lib/domain/requestRanking'
 
-export type RankedRequest = {
-  id: string
-  spotifyTrackId: string
-  title: string
-  artist: string
-  albumArtUrl: string | null
-  requestedAt: string
-  voteCount: number
-  rank: number
-}
+export type { RankedRequest }
 
 export function RequestRow({
   request,
   size = 'default',
   alert,
   actions,
+  showRequester = false,
 }: {
   request: RankedRequest
   size?: 'default' | 'display'
   alert?: RowAlertKind | null
   actions?: React.ReactNode
+  showRequester?: boolean
 }) {
   const isDisplay = size === 'display'
 
@@ -47,6 +41,11 @@ export function RequestRow({
           <p className={isDisplay ? 'text-base text-muted-foreground' : 'text-xs text-muted-foreground'}>
             {request.voteCount} votes
           </p>
+          {showRequester && request.requesterName && (
+            <p className={isDisplay ? 'truncate text-base text-muted-foreground' : 'truncate text-xs text-muted-foreground'}>
+              requested by {request.requesterName}
+            </p>
+          )}
         </div>
         {!isDisplay && actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>

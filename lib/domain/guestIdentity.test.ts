@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   EMPTY_DEVICE_STATE,
   deviceStateKey,
+  ensureVoterId,
   getInitials,
   migrateDeviceState,
   parseDeviceState,
@@ -128,5 +129,20 @@ describe('getInitials', () => {
 
   it('returns empty string for an empty name', () => {
     expect(getInitials('')).toBe('')
+  })
+})
+
+describe('ensureVoterId', () => {
+  it('creates an ID once per event, keeping the rest of the record', () => {
+    const store = memoryStore({ 'guestName:ABC123': 'Sam' })
+    const voterId = ensureVoterId(store, ids)
+    expect(ensureVoterId(store, ids)).toBe(voterId)
+    expect(readDeviceState(store, ids)).toEqual({ ...EMPTY_DEVICE_STATE, guestName: 'Sam', voterId })
+    expect(ensureVoterId(store, { eventId: 'ev-2', eventCode: 'zzz999' })).not.toBe(voterId)
+  })
+
+  it('replaces a corrupted value', () => {
+    const store = memoryStore({ [deviceStateKey('ev-1')]: JSON.stringify({ voterId: 'not-a-uuid' }) })
+    expect(ensureVoterId(store, ids)).not.toBe('not-a-uuid')
   })
 })
