@@ -1,13 +1,16 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { TablePicker } from '@/components/TablePicker'
 import { ChoiceButtons } from '@/components/ChoiceButtons'
+import { TableSplit } from '@/components/TableSplit'
 import { Button } from '@/components/ui/button'
-import { useDeviceState } from '@/components/useDeviceState'
+import { useDeviceState, useVoterId } from '@/components/useDeviceState'
 import { useAssignedSeat } from '@/components/useAssignedSeat'
+import { useTableVotes } from '@/components/useTableVotes'
 import { effectiveTable, manualPickFor } from '@/lib/domain/seating'
+import { tableSplit } from '@/lib/domain/tableAnswers'
 
 type Question = { id: string; text: string; choices: string[]; revealedAt: string | null }
 type Table = { id: string; label: string }
@@ -37,34 +40,28 @@ export default function PlayClient({
   const [changing, setChanging] = useState(false)
   const [status, setStatus] = useState(initialStatus)
   const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
-  const [selectedChoice, setSelectedChoice] = useState<number | null>(null)
-  const [submitError, setSubmitError] = useState(false)
+  const voterId = useVoterId(eventId, eventCode)
+  const { votes, myChoice, cast, submitError } = useTableVotes({
+    sessionId,
+    questionId: currentQuestionId,
+    // null until the picker or seat resolves; a valid manual pick never waits for the seat.
+    tableId,
+    voterId,
+    status,
+  })
   // C2/I3: correct answers this browser has learned by asking the reveal-gated
   // endpoint, keyed by questionId. Populated both for the live current question once
   // it's revealed, and (on load/reload) for every question the server already told us
   // was revealed via its persisted revealedAt — same pattern as DisplayClient.
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, number>>({})
-  const currentQuestionIdRef = useRef(currentQuestionId)
-
-  useEffect(() => {
-    currentQuestionIdRef.current = currentQuestionId
-  }, [currentQuestionId])
 
   useEffect(() => {
     const supabase = createClient()
     const channel = supabase
       .channel(`session-${sessionId}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, (payload) => {
-        const nextQuestionId = payload.new.current_question_id
         setStatus(payload.new.status)
-        setCurrentQuestionId(nextQuestionId)
-        // Only clear the guest's answer state when the question actually changes —
-        // a reveal (status change with the same current_question_id) must not
-        // re-enable the choice buttons for a question already being revealed.
-        if (nextQuestionId !== currentQuestionIdRef.current) {
-          setSelectedChoice(null)
-          setSubmitError(false)
-        }
+        setCurrentQuestionId(payload.new.current_question_id)
       })
       .subscribe()
 
@@ -105,21 +102,6 @@ export default function PlayClient({
   function joinTable(id: string) {
     update({ tableId: manualPickFor(id, seatTableId ?? null) })
     setChanging(false)
-  }
-
-  async function submitAnswer(choiceIndex: number) {
-    if (!tableId || !currentQuestionId) return
-    setSubmitError(false)
-    try {
-      const response = await fetch('/api/answers', {
-        method: 'POST',
-        body: JSON.stringify({ sessionId, questionId: currentQuestionId, tableId, choiceIndex }),
-      })
-      if (!response.ok) throw new Error('request failed')
-      setSelectedChoice(choiceIndex)
-    } catch {
-      setSubmitError(true)
-    }
   }
 
   // Wait for the seat before showing the picker, so a seated guest never sees it.
@@ -180,7 +162,8 @@ export default function PlayClient({
     )
 
   const revealedChoiceIndex = status === 'revealed' ? revealedAnswers[currentQuestion.id] : undefined
-  const isCorrect = revealedChoiceIndex !== undefined && selectedChoice === revealedChoiceIndex
+  const revealed = status === 'revealed'
+  const split = tableSplit(votes ?? [], table.id, currentQuestion.id, currentQuestion.choices.length)
 
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
@@ -188,21 +171,33 @@ export default function PlayClient({
       <h1 className="text-xl font-semibold">{currentQuestion.text}</h1>
       <ChoiceButtons
         choices={currentQuestion.choices}
-        selectedIndex={selectedChoice}
+        // Before the reveal this marks your pick; after it, what the table answered.
+        selectedIndex={revealed ? split.answer : myChoice}
         revealedIndex={revealedChoiceIndex}
-        onSelect={submitAnswer}
+        disabled={revealed || !voterId}
+        onSelect={cast}
       />
-      {selectedChoice !== null && revealedChoiceIndex === undefined && (
-        <p className="text-sm text-muted-foreground">Answer submitted!</p>
+      {myChoice !== null && !revealed && (
+        <p className="text-sm text-muted-foreground">Answer submitted! You can change it until the reveal.</p>
       )}
-      {revealedChoiceIndex !== undefined && selectedChoice !== null && (
+      {votes && (
+        <TableSplit
+          tableLabel={table.label}
+          choices={currentQuestion.choices}
+          counts={split.counts}
+          answer={split.answer}
+          myChoice={myChoice}
+        />
+      )}
+      {revealedChoiceIndex !== undefined && votes && split.answer !== null && (
         <p className="text-sm font-medium">
-          {isCorrect ? 'Correct!' : 'Wrong!'} The correct answer was option {revealedChoiceIndex + 1}.
+          {split.answer === revealedChoiceIndex ? 'Correct!' : 'Wrong!'} The correct answer was option{' '}
+          {revealedChoiceIndex + 1}.
         </p>
       )}
-      {revealedChoiceIndex !== undefined && selectedChoice === null && (
+      {revealedChoiceIndex !== undefined && votes && split.answer === null && (
         <p className="text-sm text-muted-foreground">
-          You didn&apos;t answer this one — the correct answer was option {revealedChoiceIndex + 1}.
+          Your table didn&apos;t answer this one — the correct answer was option {revealedChoiceIndex + 1}.
         </p>
       )}
       {submitError && <p className="text-sm text-destructive">Couldn&apos;t submit, try again.</p>}

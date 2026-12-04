@@ -5,10 +5,10 @@ import { createClient } from '@/lib/supabase/browserClient'
 import { computeLeaderboard } from '@/lib/domain/leaderboard'
 import { AnswerTally } from '@/components/AnswerTally'
 import { Leaderboard } from '@/components/Leaderboard'
+import { useTableAnswers } from '@/components/useTableAnswers'
 
 type Question = { id: string; text: string; choices: string[]; revealedAt: string | null }
 type Table = { id: string; label: string }
-type Answer = { tableId: string; questionId: string; choiceIndex: number }
 
 // Sentinel used for questions whose correct answer this browser doesn't know yet.
 // It can never equal a real choiceIndex, so computeLeaderboard naturally excludes
@@ -30,31 +30,11 @@ export default function DisplayClient({
 }) {
   const [status, setStatus] = useState(initialStatus)
   const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
-  const [answers, setAnswers] = useState<Answer[]>([])
+  const answers = useTableAnswers(sessionId)
   // Correct answers this browser has learned by asking the reveal-gated endpoint,
   // keyed by questionId. Only ever populated after the DJ reveals a question — never
   // fetched speculatively, never derived from the initial page payload.
   const [revealedAnswers, setRevealedAnswers] = useState<Record<string, number>>({})
-
-  // I4 (display): seed the answer tally/leaderboard from the DB on mount — a page
-  // reload, TV reboot, or re-opening the display URL mid-event otherwise has no
-  // answers at all until the next realtime event arrives, showing every table at
-  // zero even though the DB has the real history. The realtime subscription below
-  // still handles all incremental updates afterward; this only sets initial state.
-  useEffect(() => {
-    let cancelled = false
-    fetch(`/api/sessions/${sessionId}/answers`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return
-        setAnswers(data.answers)
-      })
-      .catch(() => {})
-
-    return () => {
-      cancelled = true
-    }
-  }, [sessionId])
 
   useEffect(() => {
     const supabase = createClient()
@@ -63,13 +43,6 @@ export default function DisplayClient({
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, (payload) => {
         setStatus(payload.new.status)
         setCurrentQuestionId(payload.new.current_question_id)
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'answers', filter: `session_id=eq.${sessionId}` }, (payload) => {
-        const row = payload.new as { table_id: string; question_id: string; choice_index: number }
-        setAnswers((prev) => [
-          ...prev.filter((a) => !(a.tableId === row.table_id && a.questionId === row.question_id)),
-          { tableId: row.table_id, questionId: row.question_id, choiceIndex: row.choice_index },
-        ])
       })
       .subscribe()
 

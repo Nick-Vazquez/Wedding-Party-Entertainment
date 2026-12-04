@@ -1,22 +1,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
 import { seedEvent, teardownEvent, seedQuestion, type SeededEvent, type SeededQuestion } from './helpers/seed'
-import { waitForMagicLink } from './helpers/mailpit'
-
-const MAILPIT_URL = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324'
-
-async function loginAsDj(page: Page, email: string): Promise<void> {
-  await page.goto('/dj/login')
-  await page.getByPlaceholder('you@example.com').fill(email)
-  await page.getByRole('button', { name: 'Send magic link' }).click()
-  // Same race as e2e/dj-login.spec.ts: wait for the server action's fetch to
-  // settle before polling mailpit, or the one-time-token row may not be committed yet.
-  await page.waitForLoadState('networkidle')
-
-  const magicLink = await waitForMagicLink({ baseUrl: MAILPIT_URL, email })
-  await page.goto(magicLink)
-  await expect(page).toHaveURL(/\/dj$/)
-}
+import { loginAsDj } from './helpers/djLogin'
 
 test.describe('trivia: pre-session state', () => {
   // Uses the seededEvent fixture directly — no DJ interaction at all, so no session
@@ -89,15 +74,11 @@ test.describe('trivia: session reveal loop', () => {
     // Guest picks the wrong choice (index 0, '3'); correct is index 1, '4'.
     await guestPage.getByRole('button', { name: '3', exact: true }).click()
     await expect(guestPage.getByText('Answer submitted!')).toBeVisible()
-    await expect(guestPage.getByRole('button', { name: '3', exact: true })).toBeDisabled()
-    await expect(guestPage.getByRole('button', { name: '4', exact: true })).toBeDisabled()
+    // The pick stays changeable until the DJ reveals.
+    await expect(guestPage.getByRole('button', { name: '4', exact: true })).toBeEnabled()
 
     await djPage.getByRole('button', { name: 'Reveal' }).click()
 
-    // Reveal arrives as a session UPDATE with the SAME current_question_id, so
-    // PlayClient's realtime handler must not clear selectedChoice/submitError — the
-    // "Wrong!" branch (vs. the "you didn't answer" branch) is the direct evidence
-    // that the guest's own pick survived the reveal instead of being reset to null.
     await expect(guestPage.getByText(/Wrong! The correct answer was option 2\./)).toBeVisible()
     await expect(guestPage.getByRole('button', { name: '3', exact: true })).toBeDisabled()
     await expect(guestPage.getByRole('button', { name: '4', exact: true })).toBeDisabled()
@@ -110,13 +91,9 @@ test.describe('trivia: session reveal loop', () => {
     // the public /api/questions/:id/correct-answer endpoint — not re-asking the
     // question and not stuck on "waiting for the DJ".
     await expect(guestPage.getByRole('heading', { name: 'What is 2+2?' })).toBeVisible()
-    await expect(guestPage.getByText(/the correct answer was option 2\./)).toBeVisible()
     await expect(guestPage.getByText("You're in! Hang tight", { exact: false })).toHaveCount(0)
-
-    // Note: selectedChoice is local React state only, never persisted — on a fresh
-    // mount the guest's own prior pick is NOT recovered, so this renders the "you
-    // didn't answer this one" branch rather than "Wrong!" even though they did
-    // answer pre-reload. Asserted loosely above (shared "option 2" substring) since
-    // that's the actual, current app behavior, not a bug this test is chartered to catch.
+    // The vote is stored per phone, so a fresh mount still knows the pick.
+    await expect(guestPage.getByText(/Wrong! The correct answer was option 2\./)).toBeVisible()
+    await expect(guestPage.getByText('← your pick')).toBeVisible()
   })
 })

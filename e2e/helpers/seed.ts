@@ -78,7 +78,7 @@ export async function seedEvent(opts: { tableCount?: number } = {}): Promise<See
   return { eventId: eventData.id, joinCode: eventData.join_code, djUserId, djEmail: email, tables }
 }
 
-// Deletes the event (cascades to tables/guests/questions/sessions/answers/
+// Deletes the event (cascades to tables/guests/questions/sessions/answer_votes/
 // song_requests/request_votes) then the auth user. Order matters: events.dj_user_id
 // has no ON DELETE clause, so deleting the user first while the event still
 // references it would fail.
@@ -142,4 +142,30 @@ export async function seedSongRequest(
     .single()
   if (error) throw error
   return { id: data.id }
+}
+
+export async function seedSession(eventId: string, currentQuestionId: string): Promise<{ id: string }> {
+  const { data, error } = await serviceClient()
+    .from('sessions')
+    .insert({ event_id: eventId, status: 'running', current_question_id: currentQuestionId })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function setSessionStatus(sessionId: string, status: 'running' | 'revealed'): Promise<void> {
+  const { error } = await serviceClient().from('sessions').update({ status }).eq('id', sessionId)
+  if (error) throw error
+}
+
+export async function setGuestTable(guestId: string, tableId: string): Promise<void> {
+  const { error } = await serviceClient().from('guests').update({ table_id: tableId }).eq('id', guestId)
+  if (error) throw error
+}
+
+export async function listVoteTables(sessionId: string): Promise<string[]> {
+  const { data, error } = await serviceClient().from('answer_votes').select('table_id').eq('session_id', sessionId)
+  if (error) throw error
+  return data.map((v) => v.table_id)
 }

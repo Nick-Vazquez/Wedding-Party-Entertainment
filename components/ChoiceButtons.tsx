@@ -17,7 +17,7 @@ export function ChoiceButtons({
   size?: 'default' | 'display'
 }) {
   const isDisplay = size === 'display'
-  const isDisabled = disabled || selectedIndex !== null || revealedIndex !== undefined
+  const isDisabled = disabled || revealedIndex !== undefined
 
   return (
     <div className={cn('grid gap-2', isDisplay ? 'grid-cols-1 gap-4' : 'grid-cols-1 sm:grid-cols-2')}>
@@ -28,7 +28,10 @@ export function ChoiceButtons({
         return (
           <Button
             key={index}
-            variant={isRevealedCorrect ? 'default' : isSelectedWrong ? 'destructive' : 'outline'}
+            variant={
+              isRevealedCorrect ? 'default' : isSelectedWrong ? 'destructive' : index === selectedIndex ? 'secondary' : 'outline'
+            }
+            aria-pressed={index === selectedIndex}
             disabled={isDisabled}
             onClick={() => onSelect(index)}
             className={cn(

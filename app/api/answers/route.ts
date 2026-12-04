@@ -1,22 +1,21 @@
-import { upsertAnswer } from '@/lib/db/answers'
+import { castAnswerVote } from '@/lib/db/answerVotes'
+import { isUuid } from '@/lib/domain/uuid'
 
 export async function POST(request: Request) {
-  const { sessionId, questionId, tableId, choiceIndex } = await request.json()
+  const { sessionId, questionId, tableId, voterId, choiceIndex } = await request.json()
 
-  // Minor: clamp to a plausible range so obvious input tampering (e.g. -1, which
-  // would collide with DisplayClient's internal "unknown correct answer" sentinel)
-  // can't reach the database. Not full validation — this is the same class of
-  // input-tampering the spec excludes.
   if (
-    typeof sessionId !== 'string' ||
-    typeof questionId !== 'string' ||
-    typeof tableId !== 'string' ||
+    !isUuid(sessionId) ||
+    !isUuid(questionId) ||
+    !isUuid(tableId) ||
+    !isUuid(voterId) ||
     !Number.isInteger(choiceIndex) ||
     choiceIndex < 0
   ) {
     return Response.json({ error: 'invalid request' }, { status: 400 })
   }
 
-  await upsertAnswer(sessionId, questionId, tableId, choiceIndex)
+  const accepted = await castAnswerVote({ sessionId, questionId, tableId, voterId, choiceIndex })
+  if (!accepted) return Response.json({ error: 'NOT_OPEN' }, { status: 409 })
   return Response.json({ ok: true })
 }

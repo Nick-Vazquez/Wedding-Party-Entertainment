@@ -5,12 +5,12 @@ import { createClient } from '@/lib/supabase/browserClient'
 import { computeLeaderboard } from '@/lib/domain/leaderboard'
 import { AnswerTally } from '@/components/AnswerTally'
 import { Leaderboard } from '@/components/Leaderboard'
+import { useTableAnswers } from '@/components/useTableAnswers'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 
 type Question = { id: string; order: number; text: string; choices: string[]; correctChoiceIndex: number }
 type Table = { id: string; label: string }
-type Answer = { tableId: string; questionId: string; choiceIndex: number }
 
 export default function SessionControl({
   eventId,
@@ -29,7 +29,7 @@ export default function SessionControl({
 }) {
   const [status, setStatus] = useState(initialStatus)
   const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
-  const [answers, setAnswers] = useState<Answer[]>([])
+  const answers = useTableAnswers(sessionId)
   const [actionError, setActionError] = useState<string | null>(null)
   const [pendingAction, setPendingAction] = useState<'next' | 'reveal' | null>(null)
 
@@ -40,29 +40,6 @@ export default function SessionControl({
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, (payload) => {
         setStatus(payload.new.status)
         setCurrentQuestionId(payload.new.current_question_id)
-      })
-      .subscribe()
-
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [sessionId])
-
-  useEffect(() => {
-    async function fetchAnswers() {
-      const response = await fetch(`/api/sessions/${sessionId}/answers`)
-      if (!response.ok) return
-      const { answers: fetched } = await response.json()
-      setAnswers(fetched)
-    }
-
-    fetchAnswers()
-
-    const supabase = createClient()
-    const channel = supabase
-      .channel(`session-${sessionId}-answers`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'answers', filter: `session_id=eq.${sessionId}` }, () => {
-        fetchAnswers()
       })
       .subscribe()
 
