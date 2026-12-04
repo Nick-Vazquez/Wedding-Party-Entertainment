@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { resolveCachedGuest, type CachedGuest } from '@/lib/domain/guestIdentity'
+import { resolveCachedGuest, guestIdStorageKey, type CachedGuest } from '@/lib/domain/guestIdentity'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -9,19 +9,11 @@ import { Card } from '@/components/ui/card'
 type Match = { id: string; name: string; tableId: string | null; tableLabel: string | null; similarity: number }
 type Result = { guestName: string; tableLabel: string | null; floorplanUrl: string | null }
 
-// Scoped per event, same reasoning as PlayClient's tableStorageKey: a device
-// that found its table at a previous event must not silently reuse that
-// match here. Normalized to the same upper-cased form getEventByJoinCode
-// resolves to, so /find/test01 and /find/TEST01 share one cache entry.
-function guestStorageKey(eventCode: string) {
-  return `guestId:${eventCode.toUpperCase()}`
-}
-
 export default function FindClient({ eventCode }: { eventCode: string }) {
   const initialResolved =
     typeof window === 'undefined'
       ? { state: 'absent' as const }
-      : resolveCachedGuest(window.localStorage.getItem(guestStorageKey(eventCode)))
+      : resolveCachedGuest(window.localStorage.getItem(guestIdStorageKey(eventCode)))
 
   const [cached, setCached] = useState<CachedGuest | null>(
     initialResolved.state === 'found' ? initialResolved.guest : null
@@ -43,7 +35,7 @@ export default function FindClient({ eventCode }: { eventCode: string }) {
       .then((response) => (response.ok ? response.json() : null))
       .then((data: Result | null) => {
         if (!data) {
-          window.localStorage.removeItem(guestStorageKey(eventCode))
+          window.localStorage.removeItem(guestIdStorageKey(eventCode))
           setCached(null)
         } else {
           setResult(data)
@@ -75,13 +67,13 @@ export default function FindClient({ eventCode }: { eventCode: string }) {
 
   function pickMatch(match: Match) {
     const guest: CachedGuest = { guestId: match.id, guestName: match.name }
-    window.localStorage.setItem(guestStorageKey(eventCode), JSON.stringify(guest))
+    window.localStorage.setItem(guestIdStorageKey(eventCode), JSON.stringify(guest))
     setCached(guest)
     setResult(null)
   }
 
   function searchAnotherName() {
-    window.localStorage.removeItem(guestStorageKey(eventCode))
+    window.localStorage.removeItem(guestIdStorageKey(eventCode))
     setCached(null)
     setResult(null)
     setQuery('')
