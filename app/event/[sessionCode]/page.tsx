@@ -8,6 +8,7 @@ import { PhaseWatcher } from '@/components/PhaseWatcher'
 import { currentPhase } from '@/lib/guestPhase'
 import { EventRecap } from '@/components/recap/EventRecap'
 import { ThankYouCard } from '@/components/recap/ThankYouCard'
+import { YourNightCard } from '@/components/yourNight/YourNightCard'
 import PreEventHub from './PreEventHub'
 import { Card } from '@/components/ui/card'
 import GuestGate from './GuestGate'
@@ -78,6 +79,7 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
           </div>
         </div>
         <GuestGate eventId={event.id} eventCode={event.originalJoinCode} />
+        <YourNightCard eventId={event.id} eventCode={event.originalJoinCode} joinCode={event.joinCode} />
         {triviaTables && <TriviaHint
             eventId={event.id}
             eventCode={event.originalJoinCode}

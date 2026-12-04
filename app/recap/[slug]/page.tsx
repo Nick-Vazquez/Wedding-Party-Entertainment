@@ -47,7 +47,7 @@ export default async function PrivateRecapPage({
     return (
       <>
         {watcher}
-        <EventRecap event={event} />
+        <EventRecap event={event} recapSlug={slug} />
       </>
     )
   }

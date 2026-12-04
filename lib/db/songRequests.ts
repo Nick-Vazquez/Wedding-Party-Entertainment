@@ -29,6 +29,7 @@ async function joinPendingRequest(
       p_request_id: existing.id,
       p_guest_id: requester!.guestId,
       p_name: requester!.name,
+      p_voter_id: voterId,
     })
     if (error) throw error
   }
@@ -60,6 +61,7 @@ export async function submitOrVoteRequest(
       isrc: track.isrc,
       requester_guest_id: requester?.guestId ?? null,
       requester_name: requester?.name ?? null,
+      requester_voter_id: voterId,
       pre_event: preEvent,
     })
     .select('id')
