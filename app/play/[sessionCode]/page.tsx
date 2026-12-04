@@ -2,9 +2,11 @@ import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { getSessionForEvent } from '@/lib/db/sessions'
 import { listPublicQuestionsForEvent } from '@/lib/db/questions'
 import { listTablesForEvent } from '@/lib/db/tables'
+import { noindexMetadata } from '@/app/guestMetadata'
 import PlayClient from './PlayClient'
 
 export const instant = false
+export const metadata = noindexMetadata
 
 export default async function PlayPage({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params

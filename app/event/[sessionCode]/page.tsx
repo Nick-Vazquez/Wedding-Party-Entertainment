@@ -1,8 +1,14 @@
+import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
+import { eventLinkMetadata } from '@/app/guestMetadata'
 import { Card } from '@/components/ui/card'
 import GuestGate from './GuestGate'
+
+export async function generateMetadata({ params }: { params: Promise<{ sessionCode: string }> }): Promise<Metadata> {
+  return eventLinkMetadata((await params).sessionCode)
+}
 
 async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params

@@ -3,6 +3,7 @@ import { listTablesForEvent } from '@/lib/db/tables'
 import { listPendingRequestsForEvent } from '@/lib/db/songRequests'
 import { listVotesForEvent } from '@/lib/db/requestVotes'
 import { rankRequests } from '@/lib/domain/requestRanking'
+import { noindexMetadata } from '@/app/guestMetadata'
 import RequestsPlayClient from './RequestsPlayClient'
 
 // This route reads uncached, request-scoped data (getEventByJoinCode() calls
@@ -10,6 +11,7 @@ import RequestsPlayClient from './RequestsPlayClient'
 // prerendered under cacheComponents. `instant = false` opts it into Next's
 // "blocking route" rendering mode instead of requiring a Suspense boundary.
 export const instant = false
+export const metadata = noindexMetadata
 
 export default async function RequestsPlayPage({ params }: { params: Promise<{ sessionCode: string }> }) {
   const { sessionCode } = await params
