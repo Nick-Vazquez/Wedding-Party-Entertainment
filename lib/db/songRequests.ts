@@ -29,6 +29,7 @@ async function joinPendingRequest(
       p_request_id: existing.id,
       p_guest_id: requester!.guestId,
       p_name: requester!.name,
+      p_voter_id: voterId,
     })
     if (error) throw error
   }
@@ -39,7 +40,8 @@ export async function submitOrVoteRequest(
   eventId: string,
   voterId: string,
   track: Track,
-  requester: Requester | null
+  requester: Requester | null,
+  preEvent: boolean
 ) {
   const existing = await findPendingRequest(eventId, track.providerTrackId)
   if (existing) {
@@ -59,6 +61,8 @@ export async function submitOrVoteRequest(
       isrc: track.isrc,
       requester_guest_id: requester?.guestId ?? null,
       requester_name: requester?.name ?? null,
+      requester_voter_id: voterId,
+      pre_event: preEvent,
     })
     .select('id')
     .single()
@@ -80,16 +84,17 @@ export async function submitOrVoteRequest(
   await addVote(created.id, voterId)
 }
 
-export async function isPendingRequest(requestId: string) {
+// The event of a pending request; null if there is no such request.
+export async function getPendingRequestEventId(requestId: string): Promise<string | null> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('song_requests')
-    .select('id')
+    .select('event_id')
     .eq('id', requestId)
     .eq('status', 'pending')
     .maybeSingle()
   if (error) throw error
-  return data !== null
+  return data?.event_id ?? null
 }
 
 // Lets the accept/reject routes authorize the caller against the request's owning

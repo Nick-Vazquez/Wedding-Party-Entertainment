@@ -206,6 +206,7 @@ export default function LivePanel({
               <RequestList
                 requests={requests}
                 showRequesters
+                showPreEventTags
                 emptyMessage="No queued requests."
                 renderActions={(r) => (
                   <Button onClick={() => send({ type: 'play_request', requestId: r.id })}>Play</Button>

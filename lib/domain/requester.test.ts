@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { claimsRequest, normalizeRequesterName, parseRequesterInput } from './requester'
+import { claimsRequest, normalizeRequesterName, parseRequesterInput, showsRequesterNames } from './requester'
+import { parseBranding } from './branding'
 
 const guestId = '3f2b8c1a-9d4e-4f6a-8b2c-1e5d7a9c0b3f'
 
@@ -45,5 +46,14 @@ describe('claimsRequest', () => {
 
   it('does nothing for an anonymous re-request', () => {
     expect(claimsRequest(null, null)).toBe(false)
+  })
+})
+
+describe('showsRequesterNames', () => {
+  it('uses each phase’s own toggle', () => {
+    const liveOnly = parseBranding({ showRequesterNames: true })
+    const preOnly = parseBranding({ preEventRequesterNames: true })
+    expect([showsRequesterNames(liveOnly, 'live'), showsRequesterNames(liveOnly, 'pre-event')]).toEqual([true, false])
+    expect([showsRequesterNames(preOnly, 'live'), showsRequesterNames(preOnly, 'pre-event')]).toEqual([false, true])
   })
 })

@@ -156,3 +156,15 @@ export async function listPublicQuestionsForEvent(eventId: string) {
     revealedAt: q.revealed_at as string | null,
   }))
 }
+
+// Filtered explicitly: a logged-in DJ could otherwise read unrevealed answers too.
+export async function listRevealedAnswerKey(eventId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('questions')
+    .select('id, correct_choice_index')
+    .eq('event_id', eventId)
+    .not('revealed_at', 'is', null)
+  if (error) throw error
+  return new Map(data.map((q) => [q.id as string, q.correct_choice_index as number]))
+}

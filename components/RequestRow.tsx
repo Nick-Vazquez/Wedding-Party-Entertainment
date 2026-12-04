@@ -11,12 +11,14 @@ export function RequestRow({
   alert,
   actions,
   showRequester = false,
+  showPreEventTag = false,
 }: {
   request: RankedRequest
   size?: 'default' | 'display'
   alert?: RowAlertKind | null
   actions?: React.ReactNode
   showRequester?: boolean
+  showPreEventTag?: boolean
 }) {
   const isDisplay = size === 'display'
 
@@ -47,6 +49,7 @@ export function RequestRow({
             </p>
           )}
         </div>
+        {showPreEventTag && request.preEvent && <Badge variant="outline">pre-event</Badge>}
         {!isDisplay && actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
       {alert && (

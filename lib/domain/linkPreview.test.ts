@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { cardHash, toCardFields, formatEventDate, formatEventTime, previewDescription, type CardFields } from './linkPreview'
+import { cardHash, cardVariant, toCardFields, formatEventDate, formatEventTime, previewDescription, type CardFields } from './linkPreview'
 
 const fields: CardFields = {
+  variant: 'invite',
   name: 'Sam & Alex',
   logoUrl: 'https://example.test/logo.png',
   startsAt: '2027-06-12T23:30:00.000Z',
@@ -17,6 +18,7 @@ describe('cardHash', () => {
   })
 
   it.each([
+    ['variant', 'recap'],
     ['name', 'Other'],
     ['logoUrl', null],
     ['startsAt', '2027-06-13T23:30:00.000Z'],
@@ -28,12 +30,25 @@ describe('cardHash', () => {
 })
 
 describe('toCardFields', () => {
-  const { djName, ...event } = fields
+  const { djName, variant, ...event } = fields
 
   it('takes the DJ name from the footer, which is null when hidden', () => {
     const djFooter = { name: djName!, logoUrl: null, href: null }
-    expect(toCardFields({ ...event, djFooter })).toEqual(fields)
-    expect(toCardFields({ ...event, djFooter: null }).djName).toBeNull()
+    expect(toCardFields({ ...event, djFooter }, variant)).toEqual(fields)
+    expect(toCardFields({ ...event, djFooter: null }, variant).djName).toBeNull()
+  })
+
+  it('keeps only logo and name on the names card', () => {
+    const djFooter = { name: djName!, logoUrl: null, href: null }
+    expect(toCardFields({ ...event, djFooter }, 'names')).toEqual({
+      variant: 'names', name: fields.name, logoUrl: fields.logoUrl, startsAt: null, timezone: null, djName: null,
+    })
+  })
+
+  it('picks the variant from phase and privacy', () => {
+    expect(cardVariant('live', true)).toBe('invite')
+    expect(cardVariant('ended', false)).toBe('recap')
+    expect(cardVariant('ended', true)).toBe('names')
   })
 })
 

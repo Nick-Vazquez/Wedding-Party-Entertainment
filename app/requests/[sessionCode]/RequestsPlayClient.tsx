@@ -12,24 +12,22 @@ import { useDeviceState, useVoterId } from '@/components/useDeviceState'
 import type { RankedRequest } from '@/components/RequestRow'
 import type { Track } from '@/lib/domain/musicCatalog'
 import type { Vote } from '@/lib/domain/requestRanking'
-import { parseBranding } from '@/lib/domain/branding'
 
 export default function RequestsPlayClient({
   eventId,
   eventCode,
   initialRequests,
   initialVotes,
-  initialShowRequesterNames,
+  showRequesterNames,
 }: {
   eventId: string
   eventCode: string
   initialRequests: RankedRequest[]
   initialVotes: Vote[]
-  initialShowRequesterNames: boolean
+  showRequesterNames: boolean
 }) {
   const { state: device, update } = useDeviceState(eventId, eventCode)
   const voterId = useVoterId(eventId, eventCode)
-  const [showRequesterNames, setShowRequesterNames] = useState(initialShowRequesterNames)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Track[]>([])
   const [searching, setSearching] = useState(false)
@@ -60,9 +58,6 @@ export default function RequestsPlayClient({
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'request_votes' }, () => {
         refetch()
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'events', filter: `id=eq.${eventId}` }, (payload) => {
-        setShowRequesterNames(parseBranding((payload.new as { branding: unknown }).branding).showRequesterNames)
       })
       .subscribe()
 

@@ -6,6 +6,7 @@ export type PendingRequest = {
   albumArtUrl: string | null
   requestedAt: string
   requesterName: string | null
+  preEvent: boolean
 }
 
 export type RankedRequest = PendingRequest & { voteCount: number; rank: number }

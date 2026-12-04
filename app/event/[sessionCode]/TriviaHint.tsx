@@ -9,7 +9,7 @@ import { useAssignedSeat } from '@/components/useAssignedSeat'
 import { effectiveTable, isTriviaLive } from '@/lib/domain/seating'
 
 type Table = { id: string; label: string }
-type Props = { eventId: string; eventCode: string; tables: Table[] }
+type Props = { eventId: string; eventCode: string; playHref: string; tables: Table[] }
 
 function useTriviaLive(eventId: string) {
   const [live, setLive] = useState(false)
@@ -46,8 +46,9 @@ function useTriviaLive(eventId: string) {
 }
 
 // Mounted only once trivia is live, so the seat is read at that moment.
-function SeatHint({ eventCode, tables, guestId, manualTableId }: {
+function SeatHint({ eventCode, playHref, tables, guestId, manualTableId }: {
   eventCode: string
+  playHref: string
   tables: Table[]
   guestId: string
   manualTableId: string | null
@@ -59,16 +60,24 @@ function SeatHint({ eventCode, tables, guestId, manualTableId }: {
 
   return (
     <Card className="p-0">
-      <Link href={`/play/${eventCode}`} className="block p-3 font-medium">
+      <Link href={playHref} className="block p-3 font-medium">
         Trivia&apos;s starting: you&apos;re on {table.label} → Play
       </Link>
     </Card>
   )
 }
 
-export default function TriviaHint({ eventId, eventCode, tables }: Props) {
+export default function TriviaHint({ eventId, eventCode, playHref, tables }: Props) {
   const live = useTriviaLive(eventId)
   const { state } = useDeviceState(eventId, eventCode)
   if (!live || !state?.guestId) return null
-  return <SeatHint eventCode={eventCode} tables={tables} guestId={state.guestId} manualTableId={state.tableId} />
+  return (
+    <SeatHint
+      eventCode={eventCode}
+      playHref={playHref}
+      tables={tables}
+      guestId={state.guestId}
+      manualTableId={state.tableId}
+    />
+  )
 }

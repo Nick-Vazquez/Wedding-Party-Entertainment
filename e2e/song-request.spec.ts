@@ -162,7 +162,7 @@ test('only a named re-request claims an anonymous request, and the first request
   const stored = async () => {
     const { data, error } = await admin
       .from('song_requests')
-      .select('id, requester_name, requester_guest_id')
+      .select('id, requester_name, requester_guest_id, requester_voter_id')
       .eq('spotify_track_id', track.providerTrackId)
       .single()
     if (error) throw error
@@ -173,6 +173,7 @@ test('only a named re-request claims an anonymous request, and the first request
   await postRequest(page, seededEvent, track, { guestId: randomUUID() })
   const created = await stored()
   expect(created.requester_name).toBeNull()
+  expect(created.requester_voter_id).not.toBeNull()
 
   const upvote = await page.request.post(`/api/requests/${created.id}/vote`, { data: { voterId: randomUUID() } })
   expect(upvote.ok()).toBe(true)
@@ -180,7 +181,12 @@ test('only a named re-request claims an anonymous request, and the first request
 
   const guest = await seedGuest(seededEvent.eventId, 'Kyle Reese')
   await postRequest(page, seededEvent, track, { guestId: guest.id })
-  expect(await stored()).toMatchObject({ requester_name: 'Kyle Reese', requester_guest_id: guest.id })
+  // The claim names it; the device that asked first stays.
+  expect(await stored()).toMatchObject({
+    requester_name: 'Kyle Reese',
+    requester_guest_id: guest.id,
+    requester_voter_id: created.requester_voter_id,
+  })
 
   await postRequest(page, seededEvent, track, { name: 'Someone Else' })
   expect((await stored()).requester_name).toBe('Kyle Reese')

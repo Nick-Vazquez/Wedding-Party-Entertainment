@@ -4,16 +4,18 @@ import type { Branding } from '@/lib/domain/branding'
 
 export async function createEvent(name: string, djUserId: string) {
   const supabase = await createClient()
-  const joinCode = generateJoinCode()
 
-  const { data, error } = await supabase
-    .from('events')
-    .insert({ name, dj_user_id: djUserId, join_code: joinCode })
-    .select('id, join_code')
-    .single()
+  // A generated code can collide with any code an event holds or held; draw again.
+  for (let attempt = 1; ; attempt++) {
+    const { data, error } = await supabase
+      .from('events')
+      .insert({ name, dj_user_id: djUserId, join_code: generateJoinCode() })
+      .select('id, join_code')
+      .single()
 
-  if (error) throw error
-  return { id: data.id, joinCode: data.join_code }
+    if (!error) return { id: data.id, joinCode: data.join_code }
+    if (error.code !== '23505' || attempt === 5) throw error
+  }
 }
 
 // I6: lets DJ-facing pages verify the authenticated viewer actually owns the event
@@ -22,7 +24,7 @@ export async function getEventById(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url, subtitle, starts_at, timezone')
+    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url, subtitle, starts_at, timezone, ended_at, reopened')
     .eq('id', eventId)
     .maybeSingle()
 
@@ -38,6 +40,8 @@ export async function getEventById(eventId: string) {
     subtitle: data.subtitle as string | null,
     startsAt: data.starts_at as string | null,
     timezone: data.timezone as string | null,
+    endedAt: data.ended_at as string | null,
+    reopened: data.reopened as boolean,
   }
 }
 
@@ -67,6 +71,18 @@ export async function updateEventDetails(
       timezone: details.timezone,
     })
     .eq('id', eventId)
+  if (error) throw error
+}
+
+export async function endEvent(eventId: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('events').update({ ended_at: new Date().toISOString() }).eq('id', eventId)
+  if (error) throw error
+}
+
+export async function reopenEvent(eventId: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('events').update({ ended_at: null, reopened: true }).eq('id', eventId)
   if (error) throw error
 }
 

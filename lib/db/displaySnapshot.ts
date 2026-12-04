@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/serverClient'
 import { getEventByJoinCode } from './eventsByJoinCode'
 import { getDisplayState } from './displayState'
-import { listPublicQuestionsForEvent } from './questions'
+import { listPublicQuestionsForEvent, listRevealedAnswerKey } from './questions'
 import { listTablesForEvent } from './tables'
 import { listVotesForSession } from './answerVotes'
 import { listRequesterNames } from './songRequests'
@@ -9,6 +9,7 @@ import { computeTableAnswers } from '@/lib/domain/tableAnswers'
 import { computeRevealedLeaderboard } from '@/lib/domain/leaderboard'
 import { manualSource, spotifyQueueSource, type NowPlaying } from '@/lib/domain/nowPlaying'
 import type { NowPlayingSourceName } from '@/lib/domain/display'
+import { currentPhase } from '@/lib/guestPhase'
 
 async function getLatestSession(eventId: string) {
   const supabase = await createClient()
@@ -21,18 +22,6 @@ async function getLatestSession(eventId: string) {
     .maybeSingle()
   if (error) throw error
   return data
-}
-
-// Filtered explicitly: a DJ logged in on the display laptop could otherwise read every answer.
-async function getRevealedAnswerKey(eventId: string) {
-  const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('questions')
-    .select('id, correct_choice_index')
-    .eq('event_id', eventId)
-    .not('revealed_at', 'is', null)
-  if (error) throw error
-  return new Map(data.map((q) => [q.id as string, q.correct_choice_index as number]))
 }
 
 async function readSpotifySnapshot(eventId: string) {
@@ -79,7 +68,7 @@ export async function loadDisplaySnapshot(joinCode: string) {
     listTablesForEvent(event.id),
   ])
   const [answerKey, votes, nowPlaying] = await Promise.all([
-    getRevealedAnswerKey(event.id),
+    listRevealedAnswerKey(event.id),
     session ? listVotesForSession(session.id) : [],
     loadNowPlaying(event.id, state.source, state.nowPlaying, event.branding.showRequesterNames),
   ])
@@ -91,10 +80,11 @@ export async function loadDisplaySnapshot(joinCode: string) {
     serverNow: Date.now(),
     event: {
       id: event.id,
-      joinCode: joinCode.toUpperCase(),
+      joinCode: event.joinCode,
       name: event.name,
       subtitle: event.subtitle,
       logoUrl: event.logoUrl,
+      ended: currentPhase(event).phase === 'ended',
     },
     branding: event.branding,
     djFooter: event.djFooter,

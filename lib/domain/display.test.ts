@@ -13,6 +13,7 @@ const base: SceneInput = {
   rotationScenes: ['welcome', 'now_playing'],
   seconds: { welcome: 20, now_playing: 20 },
   hasNowPlaying: true,
+  ended: false,
 }
 const scene = (input: Partial<SceneInput>) => selectScene({ ...base, ...input })
 const session = (status: string, extra: { revealedAt?: string; finishedAt?: string } = {}) => ({
@@ -26,6 +27,11 @@ describe('selectScene', () => {
     const live = { announcement: 'Cake', announcementUntil: iso(1), session: session('running'), pick: 'welcome' as const }
     expect(scene(live)).toBe('announcement')
     expect(scene({ ...live, announcementUntil: iso(0) })).toBe('trivia')
+  })
+
+  it('falls back to welcome once the event has ended', () => {
+    const live = { announcement: 'Cake', announcementUntil: iso(1), session: session('running'), pick: 'standings' as const }
+    expect(scene({ ...live, ended: true })).toBe('welcome')
   })
 
   it('shows trivia while a session runs, but not while it is only pending', () => {
