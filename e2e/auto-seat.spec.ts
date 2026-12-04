@@ -132,3 +132,28 @@ test('event page shows and hides the trivia hint live, preferring the manual pic
   await page.goto(`/event/${seededEvent.joinCode}`)
   await expect(hint(other.label)).toBeVisible()
 })
+
+test('the table cannot be changed until the seat has loaded', async ({ page, seededEvent }) => {
+  const [first, second] = seededEvent.tables
+  await seedGuest(seededEvent.eventId, 'Slow Sylvester Vane', first.id)
+  await startSession(seededEvent.eventId)
+  await linkAs(page, seededEvent, 'Slow Sylvester Vane')
+  await page.goto(`/play/${seededEvent.joinCode}`)
+  await page.getByRole('button', { name: 'Change' }).click()
+  await page.getByRole('button', { name: second.label }).click()
+
+  // With a manual pick the page renders without waiting for the seat. A pick made
+  // then can't be compared with the seat, so choosing the seat would pin the device.
+  let releaseSeat = () => {}
+  const held = new Promise<void>((resolve) => (releaseSeat = resolve))
+  await page.route('**/api/guests/**', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.reload()
+  await expect(playingFor(page, second.label)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change' })).toBeDisabled()
+
+  releaseSeat()
+  await expect(page.getByRole('button', { name: 'Change' })).toBeEnabled()
+})

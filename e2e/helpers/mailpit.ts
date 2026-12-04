@@ -31,7 +31,7 @@ export async function waitForMagicLink(opts: {
     try {
       // Fetch messages for the given email
       const messagesRes = await fetch(
-        `${opts.baseUrl}/api/v1/messages?query=to:${encodeURIComponent(opts.email)}`
+        `${opts.baseUrl}/api/v1/search?query=to:${encodeURIComponent(opts.email)}`
       )
 
       if (!messagesRes.ok) {
