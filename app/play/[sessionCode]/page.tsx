@@ -33,6 +33,7 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
   return (
     <PlayClient
       eventId={event.id}
+      eventCode={sessionCode}
       sessionId={session.id}
       initialStatus={session.status}
       initialCurrentQuestionId={session.currentQuestionId}

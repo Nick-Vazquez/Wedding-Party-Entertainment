@@ -5,6 +5,8 @@ import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { eventLinkMetadata } from '@/app/guestMetadata'
 import { Card } from '@/components/ui/card'
 import GuestGate from './GuestGate'
+import TriviaHint from './TriviaHint'
+import { listTablesForEvent } from '@/lib/db/tables'
 
 export async function generateMetadata({ params }: { params: Promise<{ sessionCode: string }> }): Promise<Metadata> {
   return eventLinkMetadata((await params).sessionCode)
@@ -21,6 +23,8 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
       </main>
     )
   }
+
+  const triviaTables = event.enabledApps.includes('trivia') ? await listTablesForEvent(event.id) : null
 
   const links = [
     ...(event.enabledApps.includes('trivia')
@@ -44,7 +48,8 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
           <span className="text-sm text-muted-foreground">Code {sessionCode.toUpperCase()}</span>
         </div>
       </div>
-      <GuestGate eventCode={sessionCode} />
+      <GuestGate eventId={event.id} eventCode={sessionCode} />
+      {triviaTables && <TriviaHint eventId={event.id} eventCode={sessionCode} tables={triviaTables} />}
       <div className="flex flex-col gap-2">
         {links.map((link) => (
           <Card key={link.href} className="p-0">

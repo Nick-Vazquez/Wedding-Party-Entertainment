@@ -23,6 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ gues
 
   return Response.json({
     guestName: guest.name,
+    tableId: guest.tableId,
     tableLabel: table?.label ?? null,
     floorplanUrl: table?.floorplanUrl ?? null,
   })

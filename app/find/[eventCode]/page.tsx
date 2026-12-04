@@ -21,5 +21,5 @@ export default async function FindPage({ params }: { params: Promise<{ eventCode
     return <main><p>Event not found. Check the link and try again.</p></main>
   }
 
-  return <FindClient eventCode={eventCode} />
+  return <FindClient eventId={event.id} eventCode={eventCode} />
 }

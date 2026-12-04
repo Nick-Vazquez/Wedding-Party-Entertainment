@@ -5,19 +5,16 @@ import { createClient } from '@/lib/supabase/browserClient'
 import { TablePicker } from '@/components/TablePicker'
 import { ChoiceButtons } from '@/components/ChoiceButtons'
 import { Button } from '@/components/ui/button'
+import { useDeviceState } from '@/components/useDeviceState'
+import { useAssignedSeat } from '@/components/useAssignedSeat'
+import { effectiveTable, manualPickFor } from '@/lib/domain/seating'
 
 type Question = { id: string; text: string; choices: string[]; revealedAt: string | null }
 type Table = { id: string; label: string }
 
-// I8: scope the localStorage key per event so a device that played a previous event
-// doesn't silently skip the table picker and attribute new answers to a table from a
-// different event.
-function tableStorageKey(eventId: string) {
-  return `tableId:${eventId}`
-}
-
 export default function PlayClient({
   eventId,
+  eventCode,
   sessionId,
   initialStatus,
   initialCurrentQuestionId,
@@ -25,15 +22,19 @@ export default function PlayClient({
   tables,
 }: {
   eventId: string
+  eventCode: string
   sessionId: string
   initialStatus: string
   initialCurrentQuestionId: string | null
   questions: Question[]
   tables: Table[]
 }) {
-  const [tableId, setTableId] = useState<string | null>(
-    () => (typeof window !== 'undefined' ? window.localStorage.getItem(tableStorageKey(eventId)) : null)
-  )
+  const { state: device, update } = useDeviceState(eventId, eventCode)
+  const seatTableId = useAssignedSeat(eventCode, device?.guestId ?? null)
+  const table = effectiveTable(tables, device?.tableId ?? null, seatTableId ?? null)
+  const tableId = table?.id ?? null
+  // "Change" only opens the picker: nothing is stored until a table is picked.
+  const [changing, setChanging] = useState(false)
   const [status, setStatus] = useState(initialStatus)
   const [currentQuestionId, setCurrentQuestionId] = useState(initialCurrentQuestionId)
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null)
@@ -102,13 +103,8 @@ export default function PlayClient({
   }, [status, currentQuestionId, revealedAnswers])
 
   function joinTable(id: string) {
-    window.localStorage.setItem(tableStorageKey(eventId), id)
-    setTableId(id)
-  }
-
-  function changeTable() {
-    window.localStorage.removeItem(tableStorageKey(eventId))
-    setTableId(null)
+    update({ tableId: manualPickFor(id, seatTableId ?? null) })
+    setChanging(false)
   }
 
   async function submitAnswer(choiceIndex: number) {
@@ -126,7 +122,16 @@ export default function PlayClient({
     }
   }
 
-  if (!tableId) {
+  // Wait for the seat before showing the picker, so a seated guest never sees it.
+  // A valid manual pick needs no seat to proceed.
+  if (!device || (!table && seatTableId === undefined))
+    return (
+      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <p className="text-sm text-muted-foreground">Loading...</p>
+      </main>
+    )
+
+  if (!table || changing) {
     return (
       <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
         <h1 className="text-xl font-semibold">Pick your table</h1>
@@ -136,6 +141,11 @@ export default function PlayClient({
           </p>
         ) : (
           <TablePicker tables={tables} onPick={joinTable} />
+        )}
+        {table && (
+          <Button variant="ghost" onClick={() => setChanging(false)} className="self-start">
+            Cancel
+          </Button>
         )}
       </main>
     )
@@ -148,11 +158,21 @@ export default function PlayClient({
       </main>
     )
 
+  const playingFor = (
+    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+      Playing for {table.label} ·
+      <Button variant="link" onClick={() => setChanging(true)} className="h-auto p-0">
+        Change
+      </Button>
+    </p>
+  )
+
   const currentQuestion = questions.find((q) => q.id === currentQuestionId)
 
   if (status === 'pending' || !currentQuestion)
     return (
       <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        {playingFor}
         <p className="text-sm text-muted-foreground">
           You&apos;re in! Hang tight — the DJ will start the first question soon.
         </p>
@@ -164,6 +184,7 @@ export default function PlayClient({
 
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      {playingFor}
       <h1 className="text-xl font-semibold">{currentQuestion.text}</h1>
       <ChoiceButtons
         choices={currentQuestion.choices}
@@ -185,9 +206,6 @@ export default function PlayClient({
         </p>
       )}
       {submitError && <p className="text-sm text-destructive">Couldn&apos;t submit, try again.</p>}
-      <Button variant="outline" onClick={changeTable} className="self-start">
-        Change table
-      </Button>
     </main>
   )
 }

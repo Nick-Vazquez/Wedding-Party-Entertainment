@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { resolveCachedGuest, guestIdStorageKey, type CachedGuest } from '@/lib/domain/guestIdentity'
+import { useDeviceState } from '@/components/useDeviceState'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -9,20 +9,12 @@ import { Card } from '@/components/ui/card'
 type Match = { id: string; name: string; tableId: string | null; tableLabel: string | null; similarity: number }
 type Result = { guestName: string; tableLabel: string | null; floorplanUrl: string | null }
 
-export default function FindClient({ eventCode }: { eventCode: string }) {
-  const initialResolved =
-    typeof window === 'undefined'
-      ? { state: 'absent' as const }
-      : resolveCachedGuest(window.localStorage.getItem(guestIdStorageKey(eventCode)))
+export default function FindClient({ eventId, eventCode }: { eventId: string; eventCode: string }) {
+  const { state, update } = useDeviceState(eventId, eventCode)
+  const guestId = state?.guestId ?? null
 
-  const [cached, setCached] = useState<CachedGuest | null>(
-    initialResolved.state === 'found' ? initialResolved.guest : null
-  )
-  const [result, setResult] = useState<Result | null>(null)
-  // No cached guest means there's nothing to stale-check against the server,
-  // so we can resolve this synchronously instead of bouncing through an
-  // effect just to flip a boolean.
-  const [staleChecked, setStaleChecked] = useState(initialResolved.state === 'absent')
+  // Tagged with the guest it answers, so a result for a previous pick is never shown.
+  const [lookup, setLookup] = useState<{ guestId: string; result: Result | null } | null>(null)
   const [checkError, setCheckError] = useState(false)
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Match[]>([])
@@ -30,20 +22,21 @@ export default function FindClient({ eventCode }: { eventCode: string }) {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (!cached) return
-    fetch(`/api/guests/${cached.guestId}?eventCode=${encodeURIComponent(eventCode)}`)
+    if (!guestId) return
+    fetch(`/api/guests/${guestId}?eventCode=${encodeURIComponent(eventCode)}`)
       .then((response) => (response.ok ? response.json() : null))
       .then((data: Result | null) => {
-        if (!data) {
-          window.localStorage.removeItem(guestIdStorageKey(eventCode))
-          setCached(null)
-        } else {
-          setResult(data)
-        }
+        if (!data) update({ guestId: null, guestName: null })
+        else setLookup({ guestId, result: data })
       })
-      .catch(() => setCheckError(true))
-      .finally(() => setStaleChecked(true))
-  }, [cached, eventCode])
+      .catch(() => {
+        setCheckError(true)
+        setLookup({ guestId, result: null })
+      })
+  }, [guestId, eventCode, update])
+
+  const checked = guestId !== null && lookup?.guestId === guestId
+  const result = checked ? lookup.result : null
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -66,28 +59,25 @@ export default function FindClient({ eventCode }: { eventCode: string }) {
   }
 
   function pickMatch(match: Match) {
-    const guest: CachedGuest = { guestId: match.id, guestName: match.name }
-    window.localStorage.setItem(guestIdStorageKey(eventCode), JSON.stringify(guest))
-    setCached(guest)
-    setResult(null)
+    setCheckError(false)
+    update({ guestId: match.id, guestName: match.name })
   }
 
   function searchAnotherName() {
-    window.localStorage.removeItem(guestIdStorageKey(eventCode))
-    setCached(null)
-    setResult(null)
+    update({ guestId: null, guestName: null })
+    setLookup(null)
     setQuery('')
     setMatches([])
   }
 
-  if (!staleChecked)
+  if (!state || (guestId && !checked))
     return (
       <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
         <p className="text-sm text-muted-foreground">Loading...</p>
       </main>
     )
 
-  if (cached && result) {
+  if (result) {
     return (
       <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
         <Card className="gap-3 p-4">

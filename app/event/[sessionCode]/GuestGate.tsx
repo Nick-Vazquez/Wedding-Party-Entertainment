@@ -1,13 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import {
-  resolveCachedGuest,
-  guestIdStorageKey,
-  guestNameStorageKey,
-  getInitials,
-  type CachedGuest,
-} from '@/lib/domain/guestIdentity'
+import { getInitials } from '@/lib/domain/guestIdentity'
+import { useDeviceState } from '@/components/useDeviceState'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -16,22 +11,11 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 
 type Match = { id: string; name: string }
 
-export default function GuestGate({ eventCode }: { eventCode: string }) {
-  const [guestName, setGuestName] = useState<string | null>(null)
-  const [hydrated, setHydrated] = useState(false)
+export default function GuestGate({ eventId, eventCode }: { eventId: string; eventCode: string }) {
+  const { state, update } = useDeviceState(eventId, eventCode)
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Match[]>([])
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    const linked = resolveCachedGuest(window.localStorage.getItem(guestIdStorageKey(eventCode)))
-    if (linked.state === 'found') {
-      setGuestName(linked.guest.guestName)
-    } else {
-      setGuestName(window.localStorage.getItem(guestNameStorageKey(eventCode)))
-    }
-    setHydrated(true)
-  }, [eventCode])
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -53,27 +37,21 @@ export default function GuestGate({ eventCode }: { eventCode: string }) {
   function continueAsTyped() {
     const name = query.trim()
     if (!name) return
-    window.localStorage.removeItem(guestIdStorageKey(eventCode))
-    window.localStorage.setItem(guestNameStorageKey(eventCode), name)
-    setGuestName(name)
+    update({ guestId: null, guestName: name })
   }
 
   function linkMatch(match: Match) {
-    const guest: CachedGuest = { guestId: match.id, guestName: match.name }
-    window.localStorage.setItem(guestIdStorageKey(eventCode), JSON.stringify(guest))
-    window.localStorage.setItem(guestNameStorageKey(eventCode), match.name)
-    setGuestName(match.name)
+    update({ guestId: match.id, guestName: match.name })
   }
 
   function notMe() {
-    window.localStorage.removeItem(guestIdStorageKey(eventCode))
-    window.localStorage.removeItem(guestNameStorageKey(eventCode))
-    setGuestName(null)
+    update({ guestId: null, guestName: null })
     setQuery('')
     setMatches([])
   }
 
-  if (!hydrated) return null
+  if (!state) return null
+  const { guestName } = state
 
   return (
     <>

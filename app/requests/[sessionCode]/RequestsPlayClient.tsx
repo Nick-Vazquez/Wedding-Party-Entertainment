@@ -8,33 +8,28 @@ import { RequestList } from '@/components/RequestList'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useDeviceState } from '@/components/useDeviceState'
 import type { RankedRequest } from '@/components/RequestRow'
 import type { Track } from '@/lib/domain/musicCatalog'
 
 type Table = { id: string; label: string }
 type Vote = { requestId: string; tableId: string }
 
-// I8: scope the localStorage key per event so a device that requested songs at a
-// previous event doesn't silently skip the table picker and attribute new requests
-// to a table from a different event.
-function tableStorageKey(eventId: string) {
-  return `tableId:${eventId}`
-}
-
 export default function RequestsPlayClient({
   eventId,
+  eventCode,
   tables,
   initialRequests,
   initialVotes,
 }: {
   eventId: string
+  eventCode: string
   tables: Table[]
   initialRequests: RankedRequest[]
   initialVotes: Vote[]
 }) {
-  const [tableId, setTableId] = useState<string | null>(
-    () => (typeof window !== 'undefined' ? window.localStorage.getItem(tableStorageKey(eventId)) : null)
-  )
+  const { state: device, update } = useDeviceState(eventId, eventCode)
+  const tableId = device?.tableId ?? null
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Track[]>([])
   const [searching, setSearching] = useState(false)
@@ -104,13 +99,11 @@ export default function RequestsPlayClient({
   }, [eventId])
 
   function joinTable(id: string) {
-    window.localStorage.setItem(tableStorageKey(eventId), id)
-    setTableId(id)
+    update({ tableId: id })
   }
 
   function changeTable() {
-    window.localStorage.removeItem(tableStorageKey(eventId))
-    setTableId(null)
+    update({ tableId: null })
   }
 
   async function search(e: React.FormEvent) {
