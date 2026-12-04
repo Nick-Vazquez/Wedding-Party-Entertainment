@@ -14,6 +14,8 @@ export type EventRow = {
   subtitle: string | null
   starts_at: string | null
   timezone: string | null
+  ended_at: string | null
+  reopened: boolean
   branding: unknown
 }
 
@@ -30,6 +32,8 @@ export type EventConfig = {
   subtitle: string | null
   startsAt: string | null // UTC instant, ISO 8601
   timezone: string | null // IANA name; null exactly when startsAt is
+  endedAt: string | null
+  reopened: boolean
   branding: Branding
   djFooter: DjFooter | null
 }
@@ -49,6 +53,8 @@ export function buildEventConfig(row: EventRow, djProfile: DjProfile | null = nu
     subtitle: row.subtitle ?? null,
     startsAt: row.starts_at ?? null,
     timezone: row.timezone ?? null,
+    endedAt: row.ended_at ?? null,
+    reopened: row.reopened ?? false,
     branding,
     djFooter: buildDjFooter(djProfile, branding.showDjFooter),
   }

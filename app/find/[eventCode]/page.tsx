@@ -4,6 +4,7 @@ import { DjFooter } from '@/components/DjFooter'
 import { eventLinkMetadata } from '@/app/guestMetadata'
 import { PhaseWatcher } from '@/components/PhaseWatcher'
 import { currentPhase } from '@/lib/guestPhase'
+import { EventOver } from '@/components/EventOver'
 import FindClient from './FindClient'
 
 // This route reads uncached, request-scoped data (getEventByJoinCode() calls
@@ -25,6 +26,15 @@ export default async function FindPage({ params }: { params: Promise<{ eventCode
   }
 
   const { phase, changesAt, now } = currentPhase(event)
+  if (phase === 'ended') {
+    return (
+      <>
+        <PhaseWatcher eventId={event.id} changesAt={changesAt} now={now} />
+        <EventOver event={event} />
+      </>
+    )
+  }
+
   const published = phase !== 'pre-event' || event.branding.seatingPublished
 
   return (

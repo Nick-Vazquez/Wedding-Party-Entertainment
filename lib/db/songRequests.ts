@@ -82,16 +82,17 @@ export async function submitOrVoteRequest(
   await addVote(created.id, voterId)
 }
 
-export async function isPendingRequest(requestId: string) {
+// The event of a pending request; null if there is no such request.
+export async function getPendingRequestEventId(requestId: string): Promise<string | null> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('song_requests')
-    .select('id')
+    .select('event_id')
     .eq('id', requestId)
     .eq('status', 'pending')
     .maybeSingle()
   if (error) throw error
-  return data !== null
+  return data?.event_id ?? null
 }
 
 // Lets the accept/reject routes authorize the caller against the request's owning

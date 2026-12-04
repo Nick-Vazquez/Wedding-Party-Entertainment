@@ -24,7 +24,7 @@ export async function getEventById(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url, subtitle, starts_at, timezone')
+    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url, subtitle, starts_at, timezone, ended_at, reopened')
     .eq('id', eventId)
     .maybeSingle()
 
@@ -40,6 +40,8 @@ export async function getEventById(eventId: string) {
     subtitle: data.subtitle as string | null,
     startsAt: data.starts_at as string | null,
     timezone: data.timezone as string | null,
+    endedAt: data.ended_at as string | null,
+    reopened: data.reopened as boolean,
   }
 }
 
@@ -69,6 +71,18 @@ export async function updateEventDetails(
       timezone: details.timezone,
     })
     .eq('id', eventId)
+  if (error) throw error
+}
+
+export async function endEvent(eventId: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('events').update({ ended_at: new Date().toISOString() }).eq('id', eventId)
+  if (error) throw error
+}
+
+export async function reopenEvent(eventId: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('events').update({ ended_at: null, reopened: true }).eq('id', eventId)
   if (error) throw error
 }
 

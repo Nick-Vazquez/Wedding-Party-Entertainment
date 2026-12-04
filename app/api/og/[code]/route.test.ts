@@ -19,7 +19,7 @@ const SUPABASE_URL = 'http://supabase.test'
 const LOGO_URL = `${SUPABASE_URL}/storage/v1/object/public/event-logos/dj/logo.webp`
 
 const DJ: DjProfile = { businessName: 'Night Shift', logoUrl: null, bookingUrl: null, instagramHandle: null }
-const hash = (config: ReturnType<typeof event>) => cardHash(toCardFields(config))
+const hash = (config: ReturnType<typeof event>) => cardHash(toCardFields(config, 'invite'))
 
 function event(overrides: Partial<EventRow> = {}, dj: DjProfile | null = null) {
   return buildEventConfig({
@@ -34,6 +34,8 @@ function event(overrides: Partial<EventRow> = {}, dj: DjProfile | null = null) {
     subtitle: null,
     starts_at: '2027-06-12T23:30:00.000Z',
     timezone: 'America/New_York',
+    ended_at: null,
+    reopened: false,
     branding: {},
     ...overrides,
   }, dj)
@@ -139,6 +141,23 @@ describe('GET /api/og/[code]', () => {
     expect(await get(hash(withDj))).toContain('immutable')
     expect(lastCard().footer).toBe('Music by Night Shift')
     expect(await get(hash(event()))).toBe('public, max-age=300')
+  })
+
+  it('draws the recap card once the event ends, under a new version', async () => {
+    const ended = event({ ended_at: '2027-06-13T03:00:00.000Z' }, DJ)
+    vi.mocked(getEventByJoinCode).mockResolvedValue(ended)
+    expect(await get(cardHash(toCardFields(ended, 'recap')))).toContain('immutable')
+    expect(lastCard()).toMatchObject({ detail: 'Saturday, June 12, 2027 · Recap', footer: 'Music by Night Shift' })
+    expect(await get(hash(ended))).toBe('public, max-age=300')
+  })
+
+  it('draws only logo and name for a private recap', async () => {
+    const hidden = event({ ended_at: '2027-06-13T03:00:00.000Z', branding: { keepRecapPrivate: true } }, DJ)
+    vi.mocked(getEventByJoinCode).mockResolvedValue(hidden)
+    await get()
+    expect(lastCard()).toMatchObject({ title: 'Sam & Alex', logo: { width: 640 } })
+    expect(lastCard().detail).toBeFalsy()
+    expect(lastCard().footer).toBeFalsy()
   })
 
   it('has no DJ line when the footer is hidden', async () => {

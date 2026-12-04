@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { getEnabledApps } from '@/lib/db/eventApps'
 import { DjEventTabNav } from '@/components/DjEventTabNav'
+import EndEventControl from './EndEventControl'
 
 export default async function DjEventTabsLayout({
   children,
@@ -32,6 +33,7 @@ export default async function DjEventTabsLayout({
         <h1 className="text-xl font-semibold">
           {event.name} <span className="text-muted-foreground">({event.joinCode})</span>
         </h1>
+        <EndEventControl eventId={eventId} />
       </div>
       <DjEventTabNav tabs={tabs} />
       {children}

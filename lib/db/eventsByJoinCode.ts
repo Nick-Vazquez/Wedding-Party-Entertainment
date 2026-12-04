@@ -15,7 +15,7 @@ export async function getEventByJoinCode(joinCode: string): Promise<EventConfig 
   const { data, error } = await supabase
     .from('events')
     .select(
-      'id, name, join_code, logo_url, dj_user_id, spotify_queue_public, enabled_apps, subtitle, starts_at, timezone, branding, event_join_codes(code)'
+      'id, name, join_code, logo_url, dj_user_id, spotify_queue_public, enabled_apps, subtitle, starts_at, timezone, ended_at, reopened, branding, event_join_codes(code)'
     )
     .eq('id', eventId)
     .order('created_at', { referencedTable: 'event_join_codes' })

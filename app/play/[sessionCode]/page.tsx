@@ -6,6 +6,7 @@ import { listTablesForEvent } from '@/lib/db/tables'
 import { noindexMetadata } from '@/app/guestMetadata'
 import { PhaseWatcher } from '@/components/PhaseWatcher'
 import { currentPhase } from '@/lib/guestPhase'
+import { EventOver } from '@/components/EventOver'
 import PlayClient from './PlayClient'
 
 export const instant = false
@@ -21,6 +22,15 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
 
   const { phase, changesAt, now } = currentPhase(event)
   const watcher = <PhaseWatcher eventId={event.id} changesAt={changesAt} now={now} />
+
+  if (phase === 'ended') {
+    return (
+      <>
+        {watcher}
+        <EventOver event={event} />
+      </>
+    )
+  }
 
   if (phase === 'pre-event') {
     return (

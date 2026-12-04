@@ -94,7 +94,13 @@ export async function teardownEvent(seeded: { eventId: string; djUserId: string 
 
 export async function updateSeededEvent(
   eventId: string,
-  patch: { starts_at?: string; timezone?: string; subtitle?: string; enabled_apps?: string[] }
+  patch: {
+    starts_at?: string
+    timezone?: string
+    subtitle?: string
+    enabled_apps?: string[]
+    branding?: Record<string, unknown>
+  }
 ): Promise<void> {
   const { error } = await serviceClient().from('events').update(patch).eq('id', eventId)
   if (error) throw error

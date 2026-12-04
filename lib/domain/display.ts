@@ -20,11 +20,14 @@ export type SceneInput = {
   rotationScenes: readonly RotationScene[]
   seconds: Record<RotationScene, number>
   hasNowPlaying: boolean
+  ended: boolean
 }
 
 // Rotation is derived from the clock, so it needs no state and keeps going offline.
 export function selectScene(input: SceneInput): Scene {
   const { now, session, pick, hasNowPlaying } = input
+
+  if (input.ended) return 'welcome'
 
   if (input.announcement && input.announcementUntil && Date.parse(input.announcementUntil) > now) {
     return 'announcement'

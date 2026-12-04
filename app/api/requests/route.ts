@@ -28,12 +28,15 @@ export async function POST(request: Request) {
   const event = await getEventPhaseFields(eventId)
   if (!event) return Response.json({ error: 'NOT_FOUND' }, { status: 404 })
 
+  const { phase } = currentPhase(event)
+  if (phase === 'ended') return Response.json({ error: 'EVENT_ENDED' }, { status: 409 })
+
   await submitOrVoteRequest(
     eventId,
     voterId,
     track,
     await resolveRequester(eventId, parseRequesterInput(requester)),
-    currentPhase(event).phase === 'pre-event'
+    phase === 'pre-event'
   )
   return Response.json({ ok: true })
 }

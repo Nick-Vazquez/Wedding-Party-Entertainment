@@ -10,6 +10,7 @@ import { parseEventStart } from '@/lib/domain/eventTime'
 import { PHASE_OVERRIDES } from '@/lib/domain/eventPhase'
 import EventStartFields from './EventStartFields'
 import JoinCodeCard from './JoinCodeCard'
+import RecapCard from './RecapCard'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
@@ -293,6 +294,8 @@ export default async function SettingsPage({
           </form>
         </CardContent>
       </Card>
+
+      <RecapCard eventId={eventId} keepPrivate={branding.keepRecapPrivate} saved={saved} />
 
       <Card>
         <CardHeader>

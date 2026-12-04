@@ -17,6 +17,8 @@ export const brandingSchema = z.object({
   showDjFooter: z.boolean().default(true).catch(true),
   // Guest pages before the event. `showRequesterNames` above covers the live phase only.
   phaseOverride: z.enum(PHASE_OVERRIDES).default('auto').catch('auto'),
+  // After the end, the recap moves to its password-protected URL (0048).
+  keepRecapPrivate: z.boolean().default(false).catch(false),
   seatingPublished: z.boolean().default(false).catch(false),
   preEventRequesterNames: z.boolean().default(false).catch(false),
   // Big screen defaults.

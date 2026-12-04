@@ -24,6 +24,7 @@ export default function DisplayClient({ code, initial }: { code: string; initial
     rotationScenes: branding.rotationScenes,
     seconds: { welcome: branding.welcomeSeconds, now_playing: branding.nowPlayingSeconds },
     hasNowPlaying: nowPlaying.current !== null,
+    ended: snapshot.event.ended,
   })
 
   return (

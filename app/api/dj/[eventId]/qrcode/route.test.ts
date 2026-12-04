@@ -11,6 +11,8 @@ vi.mock('@/lib/db/events', () => ({
     subtitle: null,
     startsAt: null,
     timezone: null,
+    endedAt: null,
+    reopened: false,
   })),
 }))
 
@@ -55,6 +57,8 @@ describe('GET /api/dj/[eventId]/qrcode', () => {
       subtitle: null,
       startsAt: null,
       timezone: null,
+      endedAt: null,
+      reopened: false,
     })
 
     await GET(makeRequest('svg'), { params: Promise.resolve({ eventId: 'event-1' }) })
@@ -76,6 +80,8 @@ describe('GET /api/dj/[eventId]/qrcode', () => {
       subtitle: null,
       startsAt: null,
       timezone: null,
+      endedAt: null,
+      reopened: false,
     })
 
     await GET(makeRequest('svg'), { params: Promise.resolve({ eventId: 'event-1' }) })

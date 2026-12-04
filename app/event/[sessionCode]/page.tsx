@@ -6,6 +6,8 @@ import { DjFooter } from '@/components/DjFooter'
 import { eventLinkMetadata } from '@/app/guestMetadata'
 import { PhaseWatcher } from '@/components/PhaseWatcher'
 import { currentPhase } from '@/lib/guestPhase'
+import { EventRecap } from '@/components/recap/EventRecap'
+import { ThankYouCard } from '@/components/recap/ThankYouCard'
 import PreEventHub from './PreEventHub'
 import { Card } from '@/components/ui/card'
 import GuestGate from './GuestGate'
@@ -30,6 +32,15 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
 
   const { phase, changesAt, now } = currentPhase(event)
   const watcher = <PhaseWatcher eventId={event.id} changesAt={changesAt} now={now} />
+
+  if (phase === 'ended') {
+    return (
+      <>
+        {watcher}
+        {event.branding.keepRecapPrivate ? <ThankYouCard event={event} /> : <EventRecap event={event} />}
+      </>
+    )
+  }
 
   if (phase === 'pre-event') {
     return (

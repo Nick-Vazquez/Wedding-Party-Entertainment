@@ -14,6 +14,8 @@ const row: EventRow = {
   subtitle: 'Sam and Alex',
   starts_at: '2026-06-01T23:00:00+00:00',
   timezone: 'America/New_York',
+  ended_at: null,
+  reopened: false,
   branding: {},
 }
 
@@ -31,6 +33,8 @@ describe('buildEventConfig', () => {
       subtitle: 'Sam and Alex',
       startsAt: '2026-06-01T23:00:00+00:00',
       timezone: 'America/New_York',
+      endedAt: null,
+      reopened: false,
       branding: parseBranding({}),
       djFooter: null,
     })

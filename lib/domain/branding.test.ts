@@ -6,6 +6,7 @@ const defaults = {
   showDjFooter: true,
   phaseOverride: 'auto',
   seatingPublished: false,
+  keepRecapPrivate: false,
   preEventRequesterNames: false,
   rotationScenes: ['welcome', 'now_playing'],
   welcomeSeconds: 20,

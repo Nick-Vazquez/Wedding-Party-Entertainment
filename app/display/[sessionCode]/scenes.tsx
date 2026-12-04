@@ -27,12 +27,16 @@ export function WelcomeScene({ event }: { event: DisplaySnapshot['event'] }) {
         {event.logoUrl && <img src={event.logoUrl} alt="" className="max-h-48 max-w-sm self-start object-contain" />}
         <h1 className="text-6xl font-bold tracking-tight">{event.name}</h1>
         {event.subtitle && <p className="text-3xl text-muted-foreground">{event.subtitle}</p>}
-        <p className="text-4xl font-semibold">Scan to find your table</p>
-        <p className="text-3xl">
-          Join code <span className="font-bold tracking-widest">{event.joinCode}</span>
-        </p>
+        {!event.ended && (
+          <>
+            <p className="text-4xl font-semibold">Scan to find your table</p>
+            <p className="text-3xl">
+              Join code <span className="font-bold tracking-widest">{event.joinCode}</span>
+            </p>
+          </>
+        )}
       </div>
-      {qr && <img src={qr} alt="QR code to join" className="size-[55vmin] shrink-0" />}
+      {!event.ended && qr && <img src={qr} alt="QR code to join" className="size-[55vmin] shrink-0" />}
     </div>
   )
 }
