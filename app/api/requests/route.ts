@@ -1,4 +1,5 @@
 import { submitOrVoteRequest } from '@/lib/db/songRequests'
+import { isTrack } from '@/lib/domain/musicCatalog'
 
 export async function POST(request: Request) {
   const { eventId, tableId, track } = await request.json()
@@ -11,12 +12,7 @@ export async function POST(request: Request) {
     eventId.length === 0 ||
     typeof tableId !== 'string' ||
     tableId.length === 0 ||
-    typeof track !== 'object' ||
-    track === null ||
-    typeof track.id !== 'string' ||
-    typeof track.title !== 'string' ||
-    typeof track.artist !== 'string' ||
-    (track.albumArtUrl !== null && typeof track.albumArtUrl !== 'string')
+    !isTrack(track)
   ) {
     return Response.json({ error: 'invalid request' }, { status: 400 })
   }

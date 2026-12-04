@@ -1,7 +1,7 @@
 // Covers the guest request/upvote loop and the two DB-level dedupe guarantees in
 // lib/db/songRequests.ts / lib/db/requestVotes.ts.
 //
-// Spotify search note: app/api/spotify/search/route.ts (searchTracks) calls the
+// Spotify search note: app/api/music/search/route.ts (searchTracks) calls the
 // real Spotify Web API with no mock/test mode, which isn't viable to exercise
 // deterministically in CI. Instead of driving the search UI, every test here
 // POSTs straight to /api/requests — the same endpoint RequestsPlayClient's
@@ -15,10 +15,12 @@ import { waitForMagicLink } from './helpers/mailpit'
 
 function uniqueTrack(label: string) {
   return {
-    id: `t-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    provider: 'spotify' as const,
+    providerTrackId: `t-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     title: `${label} song`,
     artist: 'Test Artist',
     albumArtUrl: null as string | null,
+    isrc: null as string | null,
   }
 }
 

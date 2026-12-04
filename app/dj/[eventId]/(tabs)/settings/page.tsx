@@ -5,6 +5,8 @@ import { uploadFloorplan } from '@/lib/storage/floorplans'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
 import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
+import { parseEventStart } from '@/lib/domain/eventTime'
+import EventStartFields from './EventStartFields'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -77,8 +79,12 @@ export default async function SettingsPage({
       throw new Error('Event name is required.')
     }
     const subtitle = String(formData.get('subtitle') ?? '').trim() || null
-    const eventDate = String(formData.get('eventDate') ?? '').trim() || null
-    await updateEventDetails(eventId, { name, subtitle, eventDate })
+    const start = parseEventStart({
+      date: String(formData.get('eventDate') ?? ''),
+      time: String(formData.get('eventTime') ?? ''),
+      timezone: String(formData.get('timezone') ?? '').trim(),
+    })
+    await updateEventDetails(eventId, { name, subtitle, ...start })
     redirect(`/dj/${eventId}/settings?saved=details`)
   }
 
@@ -148,10 +154,7 @@ export default async function SettingsPage({
               Subtitle
               <Input name="subtitle" defaultValue={event.subtitle ?? ''} placeholder="e.g. DJ Trivia Night" />
             </Label>
-            <Label className="flex flex-col items-start gap-1">
-              Event date
-              <Input type="date" name="eventDate" defaultValue={event.eventDate ?? ''} />
-            </Label>
+            <EventStartFields startsAt={event.startsAt} timezone={event.timezone} />
             <Button type="submit" className="self-start">Save</Button>
           </form>
         </CardContent>

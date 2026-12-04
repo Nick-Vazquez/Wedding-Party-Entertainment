@@ -25,6 +25,38 @@ describe('searchTracks', () => {
     )
 
     const result = await searchTracks('thunderstruck', 'token', fetchImpl)
-    expect(result).toEqual([{ id: 't1', title: 'Thunderstruck', artist: 'AC/DC', albumArtUrl: 'art.jpg' }])
+    expect(result).toEqual([
+      {
+        provider: 'spotify',
+        providerTrackId: 't1',
+        title: 'Thunderstruck',
+        artist: 'AC/DC',
+        albumArtUrl: 'art.jpg',
+        isrc: null,
+      },
+    ])
+  })
+
+  it('maps ISRC, joins multiple artists and tolerates missing art', async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          tracks: {
+            items: [
+              {
+                id: 't2',
+                name: 'Under Pressure',
+                artists: [{ name: 'Queen' }, { name: 'David Bowie' }],
+                album: { images: [] },
+                external_ids: { isrc: 'GBUM71029604' },
+              },
+            ],
+          },
+        })
+      )
+    )
+
+    const [track] = await searchTracks('under pressure', 'token', fetchImpl)
+    expect(track).toMatchObject({ artist: 'Queen, David Bowie', albumArtUrl: null, isrc: 'GBUM71029604' })
   })
 })

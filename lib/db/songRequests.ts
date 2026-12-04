@@ -1,17 +1,18 @@
 import { createClient } from '@/lib/supabase/serverClient'
 import { addVote } from './requestVotes'
+import type { Track } from '@/lib/domain/musicCatalog'
 
 export async function submitOrVoteRequest(
   eventId: string,
   tableId: string,
-  track: { id: string; title: string; artist: string; albumArtUrl: string | null }
+  track: Track
 ) {
   const supabase = await createClient()
   const { data: existing, error: lookupError } = await supabase
     .from('song_requests')
     .select('id')
     .eq('event_id', eventId)
-    .eq('spotify_track_id', track.id)
+    .eq('spotify_track_id', track.providerTrackId)
     .eq('status', 'pending')
     .maybeSingle()
   if (lookupError) throw lookupError
@@ -25,10 +26,11 @@ export async function submitOrVoteRequest(
     .from('song_requests')
     .insert({
       event_id: eventId,
-      spotify_track_id: track.id,
+      spotify_track_id: track.providerTrackId,
       title: track.title,
       artist: track.artist,
       album_art_url: track.albumArtUrl,
+      isrc: track.isrc,
     })
     .select('id')
     .single()
@@ -42,7 +44,7 @@ export async function submitOrVoteRequest(
         .from('song_requests')
         .select('id')
         .eq('event_id', eventId)
-        .eq('spotify_track_id', track.id)
+        .eq('spotify_track_id', track.providerTrackId)
         .eq('status', 'pending')
         .single()
       if (refetchError) throw refetchError

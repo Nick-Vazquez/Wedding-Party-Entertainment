@@ -9,9 +9,9 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { RankedRequest } from '@/components/RequestRow'
+import type { Track } from '@/lib/domain/musicCatalog'
 
 type Table = { id: string; label: string }
-type Track = { id: string; title: string; artist: string; albumArtUrl: string | null }
 type Vote = { requestId: string; tableId: string }
 
 // I8: scope the localStorage key per event so a device that requested songs at a
@@ -119,7 +119,7 @@ export default function RequestsPlayClient({
     setSearching(true)
     setSearchError(false)
     try {
-      const response = await fetch(`/api/spotify/search?q=${encodeURIComponent(query)}`)
+      const response = await fetch(`/api/music/search?q=${encodeURIComponent(query)}`)
       if (!response.ok) throw new Error('search failed')
       const data = await response.json()
       setResults(data.tracks)
@@ -143,7 +143,7 @@ export default function RequestsPlayClient({
     setSubmitError(false)
     try {
       await postRequest(track)
-      setSubmittedTrackId(track.id)
+      setSubmittedTrackId(track.providerTrackId)
     } catch {
       setSubmitError(true)
     }
@@ -156,10 +156,12 @@ export default function RequestsPlayClient({
     setVoteError(false)
     try {
       await postRequest({
-        id: request.spotifyTrackId,
+        provider: 'spotify',
+        providerTrackId: request.spotifyTrackId,
         title: request.title,
         artist: request.artist,
         albumArtUrl: request.albumArtUrl,
+        isrc: null, // not loaded into the ranked list; an upvote only adds a vote
       })
     } catch {
       setVoteError(true)
@@ -193,7 +195,7 @@ export default function RequestsPlayClient({
       {searchError && <p className="text-sm text-destructive">Couldn&apos;t search, try again.</p>}
       <div className="flex flex-col gap-2">
         {results.map((track) => (
-          <Card key={track.id} className="p-3">
+          <Card key={track.providerTrackId} className="p-3">
             <div className="flex items-center gap-3">
               {track.albumArtUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -206,10 +208,10 @@ export default function RequestsPlayClient({
               </div>
               <Button
                 size="sm"
-                variant={submittedTrackId === track.id ? 'secondary' : 'default'}
+                variant={submittedTrackId === track.providerTrackId ? 'secondary' : 'default'}
                 onClick={() => requestTrack(track)}
               >
-                {submittedTrackId === track.id ? 'Requested!' : 'Request'}
+                {submittedTrackId === track.providerTrackId ? 'Requested!' : 'Request'}
               </Button>
             </div>
           </Card>

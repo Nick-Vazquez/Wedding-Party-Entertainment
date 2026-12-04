@@ -21,7 +21,7 @@ export async function getEventById(eventId: string) {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url, subtitle, event_date')
+    .select('id, name, join_code, dj_user_id, logo_url, qr_logo_url, subtitle, starts_at, timezone')
     .eq('id', eventId)
     .maybeSingle()
 
@@ -35,7 +35,8 @@ export async function getEventById(eventId: string) {
     logoUrl: data.logo_url as string | null,
     qrLogoUrl: data.qr_logo_url as string | null,
     subtitle: data.subtitle as string | null,
-    eventDate: data.event_date as string | null,
+    startsAt: data.starts_at as string | null,
+    timezone: data.timezone as string | null,
   }
 }
 
@@ -53,12 +54,17 @@ export async function updateEventQrLogoUrl(eventId: string, qrLogoUrl: string): 
 
 export async function updateEventDetails(
   eventId: string,
-  details: { name: string; subtitle: string | null; eventDate: string | null }
+  details: { name: string; subtitle: string | null; startsAt: string | null; timezone: string | null }
 ): Promise<void> {
   const supabase = await createClient()
   const { error } = await supabase
     .from('events')
-    .update({ name: details.name, subtitle: details.subtitle, event_date: details.eventDate })
+    .update({
+      name: details.name,
+      subtitle: details.subtitle,
+      starts_at: details.startsAt,
+      timezone: details.timezone,
+    })
     .eq('id', eventId)
   if (error) throw error
 }

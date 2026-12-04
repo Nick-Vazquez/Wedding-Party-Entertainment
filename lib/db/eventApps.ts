@@ -1,6 +1,8 @@
 import { createClient } from '@/lib/supabase/serverClient'
 
-export type AppKey = 'trivia' | 'song_requests'
+import type { AppKey } from '@/lib/domain/apps'
+
+export type { AppKey }
 
 export async function getEnabledApps(eventId: string): Promise<AppKey[]> {
   const supabase = await createClient()
