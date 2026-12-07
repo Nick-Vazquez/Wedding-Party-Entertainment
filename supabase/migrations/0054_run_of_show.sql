@@ -1,4 +1,4 @@
--- B1: run of show items per event, plus per-event planning fields.
+-- B1: run of show items per event, plus owner-only per-event planning fields (events is publicly readable).
 create table run_of_show_items (
   id uuid primary key default gen_random_uuid(),
   event_id uuid not null references events(id) on delete cascade,
@@ -130,18 +130,59 @@ as $$
   where i.id = c.id and i.event_id = p_event_id;
 $$;
 
-revoke execute on function apply_run_of_show_shift(uuid, jsonb) from public;
+-- Couple names, venue and vendor contacts: owner-only, so they live outside the public events table.
+create table event_planning (
+  event_id uuid primary key references events(id) on delete cascade,
+  planning jsonb not null default '{}' check (jsonb_typeof(planning) = 'object'),
+  updated_at timestamptz not null default now()
+);
+
+create trigger event_planning_set_updated_at
+  before update on event_planning
+  for each row execute function public.set_updated_at();
+
+alter table event_planning enable row level security;
+
+create policy "dj manages own event planning" on event_planning
+  for all to authenticated
+  using (event_id in (select id from events where dj_user_id = (select auth.uid())))
+  with check (event_id in (select id from events where dj_user_id = (select auth.uid())));
+
+grant select, insert, update, delete on event_planning to authenticated;
+grant all on event_planning to service_role;
+
+-- Atomic top-level merge of a planning patch (last writer wins per key); security invoker so RLS applies.
+create or replace function merge_event_planning(p_event_id uuid, p_patch jsonb)
+returns jsonb
+language sql
+set search_path = public
+as $$
+  insert into event_planning (event_id, planning, updated_at)
+  values (p_event_id, p_patch, now())
+  on conflict (event_id) do update
+    set planning = event_planning.planning || excluded.planning, updated_at = now()
+  returning planning;
+$$;
+
+-- Bumps the "last updated" stamp (deleting an item leaves no row to carry a newer updated_at).
+create or replace function touch_event_planning(p_event_id uuid)
+returns void
+language sql
+set search_path = public
+as $$
+  insert into event_planning (event_id) values (p_event_id)
+  on conflict (event_id) do update set updated_at = now();
+$$;
+
+revoke execute on function apply_run_of_show_shift(uuid, jsonb) from public, anon;
 grant execute on function apply_run_of_show_shift(uuid, jsonb) to authenticated;
-revoke execute on function reorder_run_of_show(uuid, uuid[]) from public;
-revoke execute on function replace_run_of_show(uuid, jsonb) from public;
-revoke execute on function insert_run_of_show_item(uuid, int, jsonb) from public;
+revoke execute on function reorder_run_of_show(uuid, uuid[]) from public, anon;
 grant execute on function reorder_run_of_show(uuid, uuid[]) to authenticated;
+revoke execute on function replace_run_of_show(uuid, jsonb) from public, anon;
 grant execute on function replace_run_of_show(uuid, jsonb) to authenticated;
+revoke execute on function insert_run_of_show_item(uuid, int, jsonb) from public, anon;
 grant execute on function insert_run_of_show_item(uuid, int, jsonb) to authenticated;
-
-alter table events
-  add column planning jsonb not null default '{}'
-  check (jsonb_typeof(planning) = 'object');
-
--- Set by the planning API on every planning write; null until first edit.
-alter table events add column planning_updated_at timestamptz;
+revoke execute on function merge_event_planning(uuid, jsonb) from public, anon;
+grant execute on function merge_event_planning(uuid, jsonb) to authenticated;
+revoke execute on function touch_event_planning(uuid) from public, anon;
+grant execute on function touch_event_planning(uuid) to authenticated;

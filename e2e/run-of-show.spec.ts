@@ -236,3 +236,68 @@ test('run of show print: no start time renders without a date; empty shows the e
   await expect(dj).toHaveAttribute('href', `/dj/${seededEvent.eventId}/run-of-show/print?view=dj`)
   await expect(page.getByRole('link', { name: 'Print vendor sheet' })).toHaveAttribute('href', /view=vendor/)
 })
+
+test('run of show: a time edit that runs into a pinned item shows the conflict marker', async ({ page, seededEvent }) => {
+  await seedRunOfShowItem(seededEvent.eventId, 'Cocktail hour', {
+    position: 0,
+    fields: { planned_minutes: 600, duration_minutes: 30 },
+  })
+  await seedRunOfShowItem(seededEvent.eventId, 'Dinner', {
+    position: 1,
+    fields: { planned_minutes: 660, duration_minutes: 60, pinned: true },
+  })
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await expect(rows(page)).toHaveCount(2)
+  await expect(page.getByText('Runs into a pinned item')).toHaveCount(0)
+
+  await row(page, 'Cocktail hour').getByRole('button', { name: 'Edit Cocktail hour' }).click()
+  await page.getByLabel('Time', { exact: true }).fill('10:45')
+  await page.getByRole('button', { name: 'Apply time' }).click()
+  await expect(row(page, 'Cocktail hour').getByText('Runs into a pinned item')).toBeVisible()
+})
+
+test('run of show: a shift past the end of the day shows the out-of-range marker', async ({ page, seededEvent }) => {
+  await seedRunOfShowItem(seededEvent.eventId, 'Cocktail hour', { position: 0, fields: { planned_minutes: 0 } })
+  await seedRunOfShowItem(seededEvent.eventId, 'Late set', { position: 1, fields: { planned_minutes: 2870 } })
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await expect(rows(page)).toHaveCount(2)
+
+  await row(page, 'Cocktail hour').getByRole('button', { name: 'Edit Cocktail hour' }).click()
+  await page.getByLabel('Time', { exact: true }).fill('23:59')
+  await expect(page.getByLabel('Shift the items after this by +1439 min')).toBeChecked()
+  const shift = page.waitForResponse((r) => r.url().endsWith('/run-of-show/shift') && r.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Apply time' }).click()
+  expect((await shift).ok()).toBe(true)
+  await expect(row(page, 'Late set').getByText('Shift hit the edge of the day')).toBeVisible()
+})
+
+test('run of show print: deleting an item advances Last updated', async ({ page, seededEvent }) => {
+  const old = '2020-01-01T12:00:00Z'
+  await seedRunOfShowItem(seededEvent.eventId, 'Dinner', { position: 0, fields: { updated_at: old } })
+  const gone = await seedRunOfShowItem(seededEvent.eventId, 'Toasts', { position: 1, fields: { updated_at: old } })
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/run-of-show/print`)
+  await expect(page.locator('body')).toContainText('Last updated Jan 1, 2020')
+
+  expect((await page.request.delete(`/api/dj/${seededEvent.eventId}/run-of-show/${gone.id}`)).ok()).toBe(true)
+  await page.goto(`/dj/${seededEvent.eventId}/run-of-show/print`)
+  await expect(page.locator('body')).toContainText('Last updated')
+  await expect(page.locator('body')).not.toContainText('Last updated Jan 1, 2020')
+})
+
+test('planning is not readable through the public API', async ({ page, seededEvent }) => {
+  await loginAsDj(page, seededEvent.djEmail)
+  expect((await page.request.patch(`/api/dj/${seededEvent.eventId}/planning`, { data: { venueAndContacts: 'SECRET-VENUE' } })).ok()).toBe(true)
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  const headers = { apikey: key, authorization: `Bearer ${key}` }
+  const table = await fetch(`${url}/rest/v1/event_planning?select=*`, { headers })
+  const tableBody = await table.text()
+  expect(tableBody).not.toContain('SECRET-VENUE')
+  expect(table.ok && JSON.parse(tableBody).length > 0).toBe(false)
+  const col = await fetch(`${url}/rest/v1/events?select=planning`, { headers })
+  expect(col.ok).toBe(false)
+})

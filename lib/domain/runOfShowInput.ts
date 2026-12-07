@@ -4,7 +4,7 @@ import { songRefSchema } from './songRef'
 import { planningSchema, parsePlanning, type Planning } from './planning'
 
 // Strict counterpart of personSchema (whose .catch blanks bad stored values): over-limit input is rejected.
-const personInputSchema = z.object({
+export const personInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   phonetic: z.string().max(120).default(''),
   role: z.string().max(80).default(''),
@@ -51,6 +51,14 @@ export const itemCreateSchema = z
   .required({ title: true })
   .strict()
 
+// Thrown by the data layer when input fails the strict schemas (routes check first and return 400).
+export class InvalidInputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InvalidInputError'
+  }
+}
+
 export type ItemPatch = z.infer<typeof itemPatchSchema>
 
 const COLUMN: Record<string, string> = {
@@ -92,13 +100,15 @@ export const saveTemplateBodySchema = z.object({ name: z.string().trim().min(1).
 
 export const reorderBodySchema = z.object({ ids: z.array(z.string().uuid()) })
 
-const planningPatchSchema = z
+export const couplePersonInputSchema = z
+  .object({ name: z.string().trim().min(1).max(120), phonetic: z.string().max(120) })
+  .strict()
+
+export const planningPatchSchema = z
   .object({
     couple: z
       .object({
-        people: z
-          .array(z.object({ name: z.string().trim().min(1).max(120), phonetic: z.string().max(120) }).strict())
-          .max(4),
+        people: z.array(couplePersonInputSchema).max(4),
         introduction: z.string().max(200),
       })
       .strict(),

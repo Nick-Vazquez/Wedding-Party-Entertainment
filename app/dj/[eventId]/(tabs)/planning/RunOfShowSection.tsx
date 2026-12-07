@@ -249,19 +249,28 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
 
   async function savePlanning(edit: PlanningEdit): Promise<boolean> {
     setError(null)
-    // Each request is built from the latest local state, never from a server response.
-    const next: Planning = {
-      venueAndContacts: edit.venueAndContacts ?? planningRef.current.venueAndContacts,
-      hardStop: edit.hardStop !== undefined ? edit.hardStop : planningRef.current.hardStop,
-      couple: {
-        people: edit.couplePeople ?? planningRef.current.couple.people,
-        introduction: edit.introduction ?? planningRef.current.couple.introduction,
-      },
+    // Local state is built from the latest local values; the request carries only the edited top-level key
+    // (couple is sent whole, from the latest local couple), so other fields can't be clobbered.
+    const cur = planningRef.current
+    const couple = {
+      people: edit.couplePeople ?? cur.couple.people,
+      introduction: edit.introduction ?? cur.couple.introduction,
     }
+    const next: Planning = {
+      venueAndContacts: edit.venueAndContacts ?? cur.venueAndContacts,
+      hardStop: edit.hardStop !== undefined ? edit.hardStop : cur.hardStop,
+      couple,
+    }
+    const patch: Partial<Planning> =
+      edit.venueAndContacts !== undefined
+        ? { venueAndContacts: edit.venueAndContacts }
+        : edit.hardStop !== undefined
+          ? { hardStop: edit.hardStop }
+          : { couple }
     planningRef.current = next
     setPlanning(next)
     return enqueue('planning', async () => {
-      const res = await tracked('PATCH', `${base}/planning`, next)
+      const res = await tracked('PATCH', `${base}/planning`, patch)
       if (!res.ok) setError('Could not save the event details.')
       return res.ok
     })

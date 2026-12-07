@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { parseRunOfShowRows, type RunOfShowItem } from '@/lib/domain/runOfShow'
 import { parsePlanning, type Planning } from '@/lib/domain/planning'
-import { mergePlanning, toRow } from '@/lib/domain/runOfShowInput'
+import { InvalidInputError, itemPatchSchema, parsePlanningPatch, toRow, type ItemPatch } from '@/lib/domain/runOfShowInput'
 
 type ItemFields = Partial<Omit<RunOfShowItem, 'id' | 'position' | 'updatedAt'>>
 
@@ -53,9 +53,11 @@ export async function updateItem(
   supabase: SupabaseClient,
   eventId: string,
   id: string,
-  patch: ItemFields
+  patch: ItemPatch
 ): Promise<RunOfShowItem | null> {
-  const row = toRow(patch)
+  const parsed = itemPatchSchema.safeParse(patch)
+  if (!parsed.success) throw new InvalidInputError('Invalid run of show item patch')
+  const row = toRow(parsed.data)
   if (Object.keys(row).length === 0) {
     const { data, error } = await supabase
       .from('run_of_show_items')
@@ -85,7 +87,11 @@ export async function deleteItem(supabase: SupabaseClient, eventId: string, id: 
     .eq('event_id', eventId)
     .select('id')
   if (error) throw error
-  return data.length > 0
+  if (data.length === 0) return false
+  // A deleted row can't carry a newer updated_at, so the sheet's "Last updated" is bumped here.
+  const { error: touchError } = await supabase.rpc('touch_event_planning', { p_event_id: eventId })
+  if (touchError) throw touchError
+  return true
 }
 
 export async function reorderItems(supabase: SupabaseClient, eventId: string, ids: string[]): Promise<void> {
@@ -120,25 +126,22 @@ export async function applyShift(
 }
 
 export async function getPlanning(supabase: SupabaseClient, eventId: string): Promise<Planning> {
-  const { data, error } = await supabase.from('events').select('planning').eq('id', eventId).single()
+  const { data, error } = await supabase.from('event_planning').select('planning').eq('event_id', eventId).maybeSingle()
   if (error) throw error
-  return parsePlanning(data.planning)
+  return parsePlanning(data?.planning)
 }
 
 export async function getPlanningUpdatedAt(supabase: SupabaseClient, eventId: string): Promise<string | null> {
-  const { data, error } = await supabase.from('events').select('planning_updated_at').eq('id', eventId).single()
+  const { data, error } = await supabase.from('event_planning').select('updated_at').eq('event_id', eventId).maybeSingle()
   if (error) throw error
-  return data.planning_updated_at ?? null
+  return data?.updated_at ?? null
 }
 
-// Read-merge-write; the last concurrent writer wins on the fields it sent.
-export async function updatePlanning(
-  supabase: SupabaseClient,
-  eventId: string,
-  patch: Partial<Planning>
-): Promise<Planning> {
-  const next = mergePlanning(await getPlanning(supabase, eventId), patch)
-  const { error } = await supabase.from('events').update({ planning: next, planning_updated_at: new Date().toISOString() }).eq('id', eventId)
+// Strictly validated, then merged top-level in SQL (atomic; the last writer wins per key sent).
+export async function updatePlanning(supabase: SupabaseClient, eventId: string, patch: unknown): Promise<Planning> {
+  const parsed = parsePlanningPatch(patch)
+  if (!parsed.ok) throw new InvalidInputError('Invalid planning patch')
+  const { data, error } = await supabase.rpc('merge_event_planning', { p_event_id: eventId, p_patch: parsed.patch })
   if (error) throw error
-  return next
+  return parsePlanning(data)
 }
