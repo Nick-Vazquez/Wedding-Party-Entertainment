@@ -129,9 +129,11 @@ describe('shiftFollowing', () => {
     expect(shiftFollowing(items, 'a', 0)).toEqual([])
     expect(shiftFollowing(items, 'zzz', 10)).toEqual([])
   })
-  it('omits items already at the clamp boundary', () => {
-    const items = [item('a', 0, { plannedMinutes: 1000 }), item('b', 1, { plannedMinutes: 2879 })]
-    expect(shiftFollowing(items, 'a', 30)).toEqual([])
+  it('reports items already at the clamp boundary as clamped', () => {
+    const hi = [item('a', 0, { plannedMinutes: 1000 }), item('b', 1, { plannedMinutes: 2879 })]
+    expect(shiftFollowing(hi, 'a', 30)).toEqual([{ id: 'b', plannedMinutes: 2879, clamped: true }])
+    const lo = [item('a', 0, { plannedMinutes: 100 }), item('b', 1, { plannedMinutes: 0 })]
+    expect(shiftFollowing(lo, 'a', -30)).toEqual([{ id: 'b', plannedMinutes: 0, clamped: true }])
   })
 })
 
@@ -159,6 +161,10 @@ describe('findConflicts', () => {
     expect(findConflicts(items, 1440)).toEqual([{ itemId: 'a', kind: 'past_hard_stop' }])
     expect(findConflicts(items, 1445)).toEqual([])
     expect(findConflicts(items, null)).toEqual([])
+  })
+  it('sorts by position before checking', () => {
+    const items = [item('b', 1, { plannedMinutes: 990 }), item('a', 0, { plannedMinutes: 1000 })]
+    expect(findConflicts(items, null)).toEqual([{ itemId: 'b', kind: 'out_of_order' }])
   })
   it('ignores TBD items for every kind', () => {
     const items = [item('a', 0, { durationMinutes: 999 }), item('p', 1, { plannedMinutes: 10, pinned: true })]

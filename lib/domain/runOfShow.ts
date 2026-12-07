@@ -144,7 +144,7 @@ export function shiftFollowing(
     if (item.pinned || item.plannedMinutes === null) continue
     const raw = item.plannedMinutes + deltaMinutes
     const plannedMinutes = Math.min(MAX_PLANNED, Math.max(0, raw))
-    if (plannedMinutes === item.plannedMinutes) continue
+    if (plannedMinutes === item.plannedMinutes && plannedMinutes === raw) continue
     out.push({ id: item.id, plannedMinutes, clamped: plannedMinutes !== raw })
   }
   return out
