@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPrintSheet } from './runOfShowPrint'
+import { buildPrintSheet, formatPerson } from './runOfShowPrint'
 import type { RunOfShowItem } from './runOfShow'
 import type { Planning } from './planning'
 
@@ -78,5 +78,17 @@ describe('buildPrintSheet', () => {
     expect(buildPrintSheet(items, planning, 'dj', '2026-12-05T09:00:00Z').lastUpdated).toBe('2026-12-05T09:00:00Z')
     expect(buildPrintSheet(items, planning, 'dj', '2026-11-01T09:00:00Z').lastUpdated).toBe('2026-12-01T10:00:00Z')
     expect(buildPrintSheet([], planning, 'dj', '2026-12-05T09:00:00Z').lastUpdated).toBe('2026-12-05T09:00:00Z')
+  })
+})
+
+describe('formatPerson', () => {
+  const base = { name: 'Priya Raman', phonetic: 'PREE-yuh RAH-mun', role: 'bride', partner: 'Dev Shah' }
+  it('includes phonetic, role and partner', () => {
+    expect(formatPerson(base)).toBe('Priya Raman (PREE-yuh RAH-mun), bride, with Dev Shah')
+  })
+  it('drops missing parts', () => {
+    expect(formatPerson({ ...base, phonetic: '', role: '' })).toBe('Priya Raman, with Dev Shah')
+    expect(formatPerson({ ...base, partner: '' })).toBe('Priya Raman (PREE-yuh RAH-mun), bride')
+    expect(formatPerson({ name: 'Sam', phonetic: '', role: '', partner: '' })).toBe('Sam')
   })
 })

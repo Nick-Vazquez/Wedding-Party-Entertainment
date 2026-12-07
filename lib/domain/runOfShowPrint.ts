@@ -34,7 +34,8 @@ function nameWithPhonetic(p: { name: string; phonetic: string }): string {
 
 export function formatPerson(p: AnnouncedPerson): string {
   const role = p.role.trim()
-  return role ? `${nameWithPhonetic(p)}, ${role}` : nameWithPhonetic(p)
+  const partner = p.partner.trim()
+  return [nameWithPhonetic(p), role, partner && `with ${partner}`].filter(Boolean).join(', ')
 }
 
 function newest(stamps: string[]): string | null {

@@ -86,6 +86,9 @@ export function RunOfShowItemEditor({ item, after, onPatch, onShift, moments, on
   const [shiftAfter, setShiftAfter] = React.useState(true)
   const [addBelowOpen, setAddBelowOpen] = React.useState(false)
   const timeDirty = time !== toTimeInput(item.plannedMinutes)
+  const pending = time === '' ? null : parsePlannedTime(time, after)
+  const delta = pending !== null && item.plannedMinutes !== null ? pending - item.plannedMinutes : null
+  const shiftLabel = delta ? `Shift the items after this by ${delta > 0 ? '+' : '-'}${Math.abs(delta)} min` : 'Shift the items after this'
 
   // One edit = one PATCH + one shift, even when Enter and blur both fire.
   const committing = React.useRef(false)
@@ -138,7 +141,7 @@ export function RunOfShowItemEditor({ item, after, onPatch, onShift, moments, on
               {/* mousedown is prevented so clicking the toggle never blurs (and commits) the time field. */}
               <label className="flex items-center gap-2 pb-1.5 text-sm" onMouseDown={(e) => e.preventDefault()}>
                 <input type="checkbox" checked={shiftAfter} onChange={(e) => setShiftAfter(e.target.checked)} />
-                Shift the items after this
+                {shiftLabel}
               </label>
               <Button
                 type="button"

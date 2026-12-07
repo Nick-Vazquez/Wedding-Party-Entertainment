@@ -14,7 +14,7 @@ const MAX_MINUTE = 2879
 
 const itemSchema = z.object({
   title: z.string().trim().min(1).max(120),
-  momentKey: z.string().nullable().catch(null),
+  momentKey: z.string().regex(/^[a-z0-9_]{1,60}$/).nullable().catch(null),
   durationMinutes: z.number().int().min(0).nullable().catch(null),
   pinned: z.boolean().catch(false),
   vendors: z

@@ -118,3 +118,16 @@ describe('runOfShowTemplateBodySchema', () => {
     expect(out).toHaveLength(1)
   })
 })
+
+describe('runOfShowTemplateBodySchema momentKey', () => {
+  it('nulls keys that would fail the database check', () => {
+    const body = runOfShowTemplateBodySchema.parse({
+      items: [
+        { title: 'A', momentKey: 'Bad Key!' },
+        { title: 'B', momentKey: 'x'.repeat(61) },
+        { title: 'C', momentKey: 'ok_key_1' },
+      ],
+    })
+    expect(body.items.map((i) => i.momentKey)).toEqual([null, null, 'ok_key_1'])
+  })
+})
