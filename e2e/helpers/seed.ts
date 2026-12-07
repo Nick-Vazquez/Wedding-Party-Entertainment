@@ -296,3 +296,21 @@ export async function questionnaireState(
   if (error) throw error
   return data
 }
+
+// Stands in for the couple's autosave: sets answers and the submitted state.
+export async function setQuestionnaireAnswers(eventId: string, answers: Record<string, unknown>): Promise<void> {
+  const stamp = new Date().toISOString()
+  const { error } = await serviceClient()
+    .from('questionnaires')
+    .update({ answers, answers_updated_at: stamp, submitted_at: stamp })
+    .eq('event_id', eventId)
+  if (error) throw error
+}
+
+export async function eventSongRows(
+  eventId: string
+): Promise<{ list: string; title: string; source: string }[]> {
+  const { data, error } = await serviceClient().from('event_songs').select('list, song, source').eq('event_id', eventId)
+  if (error) throw error
+  return data.map((r) => ({ list: r.list, title: (r.song as { title: string }).title, source: r.source }))
+}

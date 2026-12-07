@@ -1,7 +1,18 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
-import { questionnaireState, seedDjProfile, seedEvent, seedQuestionnaire, teardownEvent } from './helpers/seed'
+import {
+  eventSongRows,
+  questionnaireState,
+  runOfShowRows,
+  seedDjProfile,
+  seedEvent,
+  seedEventSong,
+  seedQuestionnaire,
+  seedRunOfShowItem,
+  setQuestionnaireAnswers,
+  teardownEvent,
+} from './helpers/seed'
 import { loginAsDj } from './helpers/djLogin'
 
 // dnd-kit KeyboardSensor; same gating as e2e/run-of-show.spec.ts.
@@ -425,4 +436,109 @@ test.describe('couple planning page', () => {
     await page.goto(`/plan/${token}`)
     await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer')
   })
+})
+
+
+// ---- DJ review and apply ----
+
+const song = (title: string, artist: string) => ({
+  title,
+  artist,
+  isrc: null,
+  provider: null,
+  providerTrackId: null,
+  albumArtUrl: null,
+})
+const SHOUT = song('Shout', 'The Isley Brothers')
+const NAMES = [{ name: 'Sam Okafor', phonetic: 'oh-KAH-for', role: '', partner: '' }]
+const isApply = (r: { url(): string; request(): { method(): string } }) =>
+  r.url().endsWith('/questionnaire/apply') && r.request().method() === 'POST'
+
+test('DJ apply: review, apply all, removals spare DJ songs, unplaceable stays pending, cross-DJ 404', async ({
+  page,
+  browser,
+  seededEvent,
+}) => {
+  const eventId = seededEvent.eventId
+  await seedQuestionnaire(eventId)
+  const first = await seedRunOfShowItem(eventId, 'First dance', { position: 0, momentKey: 'first_dance' })
+  // The DJ already has Shout on Must play; the couple's matching pick must neither duplicate nor delete it.
+  await seedEventSong(eventId, 'must_play', 'Shout', 'The Isley Brothers')
+  await setQuestionnaireAnswers(eventId, {
+    about_names: NAMES,
+    first_dance_song: { song: PERFECT, note: '' },
+    music_must_play: [SHOUT],
+    music_do_not_play: [SHOUT],
+  })
+
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${eventId}/planning`)
+  const panel = page.getByRole('region', { name: 'Changes from the couple' })
+  await expect(page.getByTestId('planning-dot')).toBeVisible()
+  await expect(panel).toContainText('Sets the song on First dance')
+  await expect(panel).toContainText('Adds 1 song to Do not play')
+
+  const applied = page.waitForResponse(isApply)
+  await panel.getByRole('button', { name: 'Apply all' }).click()
+  const body = await (await applied).json()
+  expect(body.failed).toEqual([])
+  expect(body.unplaceable).toEqual([])
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByTestId('planning-dot')).toHaveCount(0)
+  await expect(page.getByText('Perfect').first()).toBeVisible()
+  const dnp = page.getByRole('region', { name: 'Do not play', exact: true })
+  await expect(dnp.getByText('Shout')).toBeVisible()
+  await expect(dnp.getByText('Couple', { exact: true })).toBeVisible()
+  expect((await eventSongRows(eventId)).sort((a, b) => a.list.localeCompare(b.list))).toEqual([
+    { list: 'do_not_play', title: 'Shout', source: 'client' },
+    { list: 'must_play', title: 'Shout', source: 'dj' },
+  ])
+  await page.goto(`/dj/${eventId}/run-of-show/print`)
+  await expect(page.getByText(/Couple: .*Sam Okafor/)).toBeVisible()
+
+  // The couple removes Shout from both lists: only the couple's own row goes.
+  await setQuestionnaireAnswers(eventId, {
+    about_names: NAMES,
+    first_dance_song: { song: PERFECT, note: '' },
+    music_must_play: [],
+    music_do_not_play: [],
+  })
+  await page.goto(`/dj/${eventId}/planning`)
+  await expect(panel).toContainText('Removes 1 song from Do not play')
+  const removed = page.waitForResponse(isApply)
+  await panel.getByRole('button', { name: 'Apply all' }).click()
+  expect((await removed).ok()).toBe(true)
+  await expect(panel).toHaveCount(0)
+  expect(await eventSongRows(eventId)).toEqual([{ list: 'must_play', title: 'Shout', source: 'dj' }])
+
+  // Unknown ids are refused; a cross-DJ POST is a 404.
+  const url = `/api/dj/${eventId}/questionnaire/apply`
+  expect((await page.request.post(url, { data: { questionIds: ['nope'] } })).status()).toBe(400)
+  expect((await page.request.post(url, { data: { questionIds: [] } })).status()).toBe(400)
+  const other = await seedEvent({ tableCount: 1 })
+  const ctx = await browser.newContext()
+  try {
+    const page2 = await ctx.newPage()
+    await loginAsDj(page2, other.djEmail)
+    expect((await page2.request.post(url, { data: { questionIds: 'all' } })).status()).toBe(404)
+  } finally {
+    await ctx.close()
+    await teardownEvent(other)
+  }
+
+  // No First dance moment: the change can't be placed and stays pending.
+  expect((await page.request.delete(`/api/dj/${eventId}/run-of-show/${first.id}`)).ok()).toBe(true)
+  expect(await runOfShowRows(eventId)).toHaveLength(0)
+  await setQuestionnaireAnswers(eventId, {
+    about_names: NAMES,
+    first_dance_song: { song: song('Thinking Out Loud', 'Ed Sheeran'), note: '' },
+  })
+  await page.goto(`/dj/${eventId}/planning`)
+  await expect(panel).toContainText("Can't place: no First dance moment in the run of show")
+  await expect(panel.getByRole('button', { name: 'Apply First dance song' })).toHaveCount(0)
+  const direct = await page.request.post(url, { data: { questionIds: ['first_dance_song'] } })
+  expect((await direct.json()).unplaceable).toEqual(['first_dance_song'])
+  await page.reload()
+  await expect(panel).toContainText("Can't place")
+  await expect(page.getByTestId('planning-dot')).toBeVisible()
 })

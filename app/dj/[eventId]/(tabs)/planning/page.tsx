@@ -8,6 +8,8 @@ import { parseTemplates, templatesFor } from '@/lib/domain/planningTemplates'
 import { runOfShowTemplateBodySchema, STANDARD_WEDDING } from '@/lib/domain/runOfShowTemplates'
 import { questionnaireTemplateBodySchema } from '@/lib/domain/questionnaire'
 import { STANDARD_WEDDING_QUESTIONNAIRE } from '@/lib/domain/questionnaireTemplates'
+import { plannedChanges } from '@/lib/db/questionnaireApply'
+import { ChangesPanel } from './ChangesPanel'
 import { QuestionnaireSection } from './QuestionnaireSection'
 import { RunOfShowSection } from './RunOfShowSection'
 import { SongsSection } from './SongsSection'
@@ -36,10 +38,22 @@ export default async function PlanningPage({ params }: { params: Promise<{ event
   const moments = items.flatMap((i) => (i.momentKey ? [{ key: i.momentKey, title: i.title }] : []))
   const runOfShowRevision = JSON.stringify([items.map((i) => [i.id, i.position, i.updatedAt]), planning])
 
+  const changes = questionnaire
+    ? plannedChanges(questionnaire, { items, songs }).map((c) => ({
+        questionId: c.change.questionId,
+        label: c.change.label,
+        before: c.change.before,
+        after: c.change.after,
+        descriptions: c.descriptions,
+        placeable: c.placeable,
+      }))
+    : []
+
   const songsRevision = songs.map((s) => `${s.id}:${s.list}:${s.position}:${s.note ?? ''}`).join('|')
 
   return (
     <main className="flex flex-col gap-4">
+      <ChangesPanel eventId={eventId} changes={changes} />
       {/* Keyed on server state so a router.refresh() remounts with fresh props. */}
       <RunOfShowSection
         key={runOfShowRevision}

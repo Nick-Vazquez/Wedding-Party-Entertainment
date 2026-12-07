@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { getEnabledApps } from '@/lib/db/eventApps'
 import { DjEventTabNav } from '@/components/DjEventTabNav'
+import { hasPendingChanges } from '@/lib/db/questionnaireApply'
 import EndEventControl from './EndEventControl'
 
 export default async function DjEventTabsLayout({
@@ -12,14 +13,14 @@ export default async function DjEventTabsLayout({
   params: Promise<{ eventId: string }>
 }) {
   const { eventId } = await params
-  const { event } = await requireDjOwnedEvent(eventId)
-  const enabledApps = await getEnabledApps(eventId)
+  const { supabase, event } = await requireDjOwnedEvent(eventId)
+  const [enabledApps, planningDot] = await Promise.all([getEnabledApps(eventId), hasPendingChanges(supabase, eventId)])
 
   const tabs = [
     { key: 'settings', label: 'Settings', href: `/dj/${eventId}/settings` },
     { key: 'live', label: 'Live', href: `/dj/${eventId}/live` },
     { key: 'guests', label: 'Guests', href: `/dj/${eventId}/guests` },
-    { key: 'planning', label: 'Planning', href: `/dj/${eventId}/planning` },
+    { key: 'planning', label: 'Planning', href: `/dj/${eventId}/planning`, dot: planningDot },
     ...(enabledApps.includes('trivia') ? [{ key: 'trivia', label: 'Trivia', href: `/dj/${eventId}/trivia` }] : []),
     ...(enabledApps.includes('song_requests') ? [{ key: 'song-requests', label: 'Song Requests', href: `/dj/${eventId}/song-requests` }] : []),
     { key: 'export', label: 'Export', href: `/dj/${eventId}/export` },
