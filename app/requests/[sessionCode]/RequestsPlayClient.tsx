@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/browserClient'
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
 import RequesterName from './RequesterName'
 import { RequestList } from '@/components/RequestList'
+import { TrackTitle } from '@/components/TrackTitle'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -117,7 +118,8 @@ export default function RequestsPlayClient({
   const votedRequestIds = new Set(votes.filter((v) => v.voterId === voterId).map((v) => v.requestId))
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+    // w-full: without it the flex-column body sizes <main> to its unwrapped content, so long titles push it past the screen.
+    <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4">
       <h1 className="text-xl font-semibold">Request a song</h1>
       {device && <RequesterName eventCode={eventCode} name={device.guestName} onSave={update} />}
       <form onSubmit={search} className="flex gap-2">
@@ -137,15 +139,14 @@ export default function RequestsPlayClient({
             <div className="flex items-center gap-3">
               {track.albumArtUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={track.albumArtUrl} alt="" className="size-10 rounded-md object-cover" />
+                <img src={track.albumArtUrl} alt="" className="size-10 shrink-0 rounded-md object-cover" />
               )}
-              <div className="flex-1 overflow-hidden">
-                <p className="truncate text-sm font-medium">
-                  {track.title} — {track.artist}
-                </p>
+              <div className="min-w-0 flex-1">
+                <TrackTitle title={track.title} artist={track.artist} />
               </div>
               <Button
                 size="sm"
+                className="shrink-0"
                 variant={submittedTrackId === track.providerTrackId ? 'secondary' : 'default'}
                 onClick={() => requestTrack(track)}
                 disabled={!voterId}
