@@ -4,6 +4,19 @@ Reviewed on 2026-12-06 against `main` at `7e4b287`.
 
 Most findings come from reading the code: layouts, `app/globals.css`, the shadcn primitives in `components/ui/`, and the guest and DJ pages. Pixel sizes are worked out from the Tailwind classes. Only the song request overflow (bug 6) was reproduced in a browser.
 
+## Status
+
+Fixed on branch `worktree-mobile-ui-review`: bugs 1–6, plus the color, font, radius and dark-mode setup problems listed under "Design system". All were verified at 320px wide with Playwright against seeded events, and the e2e suite passes. Still open: the "Live display" link on the guest hub, small touch sizes outside the fixed screens, and the missing layout and form-control components.
+
+How each was fixed:
+
+1. `ChoiceButtons`: choices are at least 48px tall. The pick is filled with the primary color. On reveal, choices lock with `aria-disabled` (base-ui's `focusableWhenDisabled`), so nothing fades: the correct answer is filled with a check, a wrong table answer is red with an ✗, and the rest are muted.
+2. `components/GuestPage.tsx` replaces the copied guest wrappers and adds `w-full`. The DJ tabs layout and account page get `w-full` too.
+3. The DJ tab list scrolls sideways (scrollbar hidden), scrolls the active tab into view, and is 40px tall. The global `overflow-x: hidden` is gone.
+4. `components/ActionForm.tsx` (`useActionState`, plus `SubmitButton` using `useFormStatus`) replaces the redirect-with-`?saved=` pattern on the settings and guests pages, including `JoinCodeCard` and `RecapCard`. Actions call `refresh()` or `revalidatePath()` and return `{ error }` for validation failures. Tables moved up under Apps. Guest rows wrap, and Remove asks for confirmation. The e2e tests now wait for the inline "Saved." message instead of a URL.
+5. `GuestGate` is a `<form>`, so Enter/Go submits it. Name matches are full-width rows at least 44px tall.
+6. See below.
+
 ## Top usability bugs
 
 ### 1. Trivia answer buttons are broken on phones
