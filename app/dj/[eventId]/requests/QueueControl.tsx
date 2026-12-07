@@ -3,6 +3,9 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
+import { listEventSongs } from '@/lib/db/eventSongs'
+import { flagDoNotPlay } from '@/lib/domain/doNotPlay'
+import type { EventSong } from '@/lib/domain/songLists'
 import { RequestList } from '@/components/RequestList'
 import { RowAlert } from '@/components/RowAlert'
 import { useSpotifyQueuePoll } from '@/components/useSpotifyQueuePoll'
@@ -13,14 +16,17 @@ export default function QueueControl({
   eventId,
   djUserId,
   initialRequests,
+  initialDoNotPlay,
   spotifyQueuePublic,
 }: {
   eventId: string
   djUserId: string
   initialRequests: RankedRequest[]
+  initialDoNotPlay: EventSong[]
   spotifyQueuePublic: boolean
 }) {
   const [requests, setRequests] = useState<RankedRequest[]>(initialRequests)
+  const [doNotPlay, setDoNotPlay] = useState<EventSong[]>(initialDoNotPlay)
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   // Seeded from SSR, then kept live: a DJ flipping the toggle on mid-event without
   // reloading this page must start the poller, or the display's mirror stays dead.
@@ -65,6 +71,19 @@ export default function QueueControl({
     }
   }, [eventId])
 
+  // The planning page edits this list in another tab; refresh when the DJ returns.
+  useEffect(() => {
+    const supabase = createClient()
+    async function reload() {
+      const next = await listEventSongs(supabase, eventId, 'do_not_play').catch(() => null)
+      if (next) setDoNotPlay(next)
+    }
+    window.addEventListener('focus', reload)
+    return () => window.removeEventListener('focus', reload)
+  }, [eventId])
+
+  const doNotPlayFlags = flagDoNotPlay(requests, doNotPlay)
+
   async function accept(request: RankedRequest) {
     setRowErrors((prev) => ({ ...prev, [request.id]: '' }))
     const response = await fetch(`/api/requests/${request.id}/accept`, {
@@ -99,6 +118,7 @@ export default function QueueControl({
         requests={requests}
         showRequesters
         showPreEventTags
+        doNotPlayFlags={doNotPlayFlags}
         rowAlerts={rowErrors}
         renderActions={(r) => (
           <>

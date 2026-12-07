@@ -1,6 +1,7 @@
 export type PendingRequest = {
   id: string
   spotifyTrackId: string
+  isrc: string | null
   title: string
   artist: string
   albumArtUrl: string | null

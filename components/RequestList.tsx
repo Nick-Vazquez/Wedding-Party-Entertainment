@@ -9,6 +9,7 @@ export function RequestList({
   rowAlerts,
   showRequesters,
   showPreEventTags,
+  doNotPlayFlags,
 }: {
   requests: RankedRequest[]
   size?: 'default' | 'display'
@@ -17,6 +18,7 @@ export function RequestList({
   rowAlerts?: Record<string, string>
   showRequesters?: boolean
   showPreEventTags?: boolean
+  doNotPlayFlags?: Map<string, { note: string | null }>
 }) {
   if (requests.length === 0) {
     return emptyMessage ? <p className="text-sm text-muted-foreground">{emptyMessage}</p> : null
@@ -33,6 +35,7 @@ export function RequestList({
           actions={renderActions?.(request)}
           showRequester={showRequesters}
           showPreEventTag={showPreEventTags}
+          doNotPlay={doNotPlayFlags?.get(request.id)}
         />
       ))}
     </div>

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
 import { loginAsDj } from './helpers/djLogin'
-import { seedEvent, teardownEvent, seedEventSong, eventSongExists } from './helpers/seed'
+import { seedEvent, teardownEvent, seedEventSong, eventSongExists, seedSongRequest } from './helpers/seed'
 
 async function addTyped(page: Page, list: string, title: string, artist: string) {
   const section = page.getByRole('region', { name: list, exact: true })
@@ -87,4 +87,17 @@ test("planning songs: another DJ's song is untouchable, own song deletable, bad 
   } finally {
     await teardownEvent(other)
   }
+})
+
+test('queue flags a pending request that matches do-not-play, refreshed on focus', async ({ page, seededEvent }) => {
+  await seedSongRequest(seededEvent.eventId, { id: 'dnp-track', title: 'Shout', artist: 'Tears for Fears' })
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/requests`)
+  await expect(page.getByText('Shout — Tears for Fears')).toBeVisible()
+  await expect(page.getByText('Do not play')).toHaveCount(0)
+
+  // Added after the queue loaded, as if from the planning tab.
+  await seedEventSong(seededEvent.eventId, 'do_not_play', 'Shout', 'Tears for Fears')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByText('Do not play')).toBeVisible()
 })
