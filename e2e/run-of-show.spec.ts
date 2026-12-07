@@ -122,9 +122,17 @@ test('run of show: add below lands directly under the row; quick vendor toggles 
   // Welcome has no vendors; two immediate clicks must both stick.
   await row(page, 'Welcome').getByRole('button', { name: 'Edit Welcome' }).click()
   const editor = page.getByRole('group', { name: 'Edit Welcome / blessing' })
+  const body = (r: { request(): { postData(): string | null } }) => r.request().postData() ?? ''
+  const done = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'PATCH' &&
+      r.url().includes('/run-of-show/') &&
+      body(r).includes('photo') &&
+      body(r).includes('venue')
+  )
   await editor.getByLabel('Photo').check()
   await editor.getByLabel('Venue').check()
-  await expect(page.getByText('Saving…')).toHaveCount(0)
+  expect((await done).ok()).toBe(true)
   await page.reload()
   await row(page, 'Welcome').getByRole('button', { name: 'Edit Welcome' }).click()
   const again = page.getByRole('group', { name: 'Edit Welcome / blessing' })

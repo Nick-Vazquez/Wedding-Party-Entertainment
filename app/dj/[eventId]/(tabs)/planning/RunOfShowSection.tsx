@@ -111,10 +111,6 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     return map
   }, [items, planning.hardStop, clamped])
 
-  function replaceItem(item: RunOfShowItem) {
-    setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)))
-  }
-
   // Writes are serialized per key so a slower earlier response can't land after a newer one.
   const queues = React.useRef(new Map<string, Promise<unknown>>())
   const latest = React.useRef(new Map<string, number>())
@@ -148,7 +144,12 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
         }
         return false
       }
-      if (isNewest()) replaceItem(res.data!.item as RunOfShowItem)
+      if (isNewest()) {
+        // Merge only what this patch wrote (plus updatedAt): the response may predate a concurrent reorder or insert.
+        const server = res.data!.item as RunOfShowItem
+        const merged = Object.fromEntries(Object.keys(patch).map((k) => [k, server[k as keyof RunOfShowItem]]))
+        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...merged, updatedAt: server.updatedAt } : i)))
+      }
       return true
     })
   }
