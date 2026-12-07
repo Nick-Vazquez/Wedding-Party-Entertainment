@@ -125,6 +125,12 @@ export async function getPlanning(supabase: SupabaseClient, eventId: string): Pr
   return parsePlanning(data.planning)
 }
 
+export async function getPlanningUpdatedAt(supabase: SupabaseClient, eventId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('events').select('planning_updated_at').eq('id', eventId).single()
+  if (error) throw error
+  return data.planning_updated_at ?? null
+}
+
 // Read-merge-write; the last concurrent writer wins on the fields it sent.
 export async function updatePlanning(
   supabase: SupabaseClient,
@@ -132,7 +138,7 @@ export async function updatePlanning(
   patch: Partial<Planning>
 ): Promise<Planning> {
   const next = mergePlanning(await getPlanning(supabase, eventId), patch)
-  const { error } = await supabase.from('events').update({ planning: next }).eq('id', eventId)
+  const { error } = await supabase.from('events').update({ planning: next, planning_updated_at: new Date().toISOString() }).eq('id', eventId)
   if (error) throw error
   return next
 }

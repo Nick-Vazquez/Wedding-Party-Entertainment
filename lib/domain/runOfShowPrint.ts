@@ -4,6 +4,7 @@ import { formatPlannedMinutes, type AnnouncedPerson, type RunOfShowItem, type Ve
 export type PrintView = 'dj' | 'vendor'
 
 export type PrintRow = {
+  id: string
   time: string
   title: string
   duration: string | null
@@ -49,9 +50,14 @@ function newest(stamps: string[]): string | null {
   return best
 }
 
-export function buildPrintSheet(items: RunOfShowItem[], planning: Planning, view: PrintView): PrintSheet {
+export function buildPrintSheet(
+  items: RunOfShowItem[],
+  planning: Planning, view: PrintView,
+  planningUpdatedAt: string | null = null
+): PrintSheet {
   const rows = items.map((i): PrintRow => {
     const row: PrintRow = {
+      id: i.id,
       time: formatPlannedMinutes(i.plannedMinutes),
       title: i.title,
       duration: i.durationMinutes === null ? null : `${i.durationMinutes} min`,
@@ -74,6 +80,6 @@ export function buildPrintSheet(items: RunOfShowItem[], planning: Planning, view
     introduction: planning.couple.introduction,
     venueAndContacts: planning.venueAndContacts,
     hardStop: planning.hardStop === null ? null : formatPlannedMinutes(planning.hardStop),
-    lastUpdated: newest(items.map((i) => i.updatedAt)),
+    lastUpdated: newest([...items.map((i) => i.updatedAt), ...(planningUpdatedAt ? [planningUpdatedAt] : [])]),
   }
 }

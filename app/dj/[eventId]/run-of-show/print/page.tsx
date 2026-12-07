@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { getDjProfile } from '@/lib/db/djProfiles'
-import { getPlanning, listRunOfShow } from '@/lib/db/runOfShow'
+import { getPlanning, getPlanningUpdatedAt, listRunOfShow } from '@/lib/db/runOfShow'
 import { buildPrintSheet, type PrintSheet, type PrintView } from '@/lib/domain/runOfShowPrint'
 
 export const instant = false
@@ -9,6 +9,17 @@ export const instant = false
 export const metadata: Metadata = { robots: { index: false, follow: false } }
 
 type Loaded = { sheet: PrintSheet; date: string | null; updated: string | null; business: string | null }
+
+// A bad timezone or instant only drops the formatted value (null); the sheet still renders.
+function formatInstant(iso: string, timeZone: string, opts: Intl.DateTimeFormatOptions): string | null {
+  try {
+    return new Intl.DateTimeFormat('en-US', { ...opts, timeZone }).format(new Date(iso))
+  } catch {
+    return null
+  }
+}
+
+const STAMP: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 
 function Notice({ title, body }: { title: string; body: string }) {
   return (
@@ -34,34 +45,26 @@ export default async function RunOfShowPrintPage({
 
   let loaded: Loaded | null = null
   try {
-    const [items, planning, profile] = await Promise.all([
+    const [items, planning, planningUpdatedAt, profile] = await Promise.all([
       listRunOfShow(supabase, eventId),
       getPlanning(supabase, eventId),
+      getPlanningUpdatedAt(supabase, eventId),
       getDjProfile(event.djUserId),
     ])
-    const sheet = buildPrintSheet(items, planning, view)
+    const sheet = buildPrintSheet(items, planning, view, planningUpdatedAt)
     loaded = {
       sheet,
       date:
         event.startsAt && event.timezone
-          ? new Intl.DateTimeFormat('en-US', {
-              timeZone: event.timezone,
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-              year: 'numeric',
-            }).format(new Date(event.startsAt))
+          ? formatInstant(event.startsAt, event.timezone, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
           : null,
       updated: sheet.lastUpdated
-        ? new Intl.DateTimeFormat('en-US', {
-            timeZone: event.timezone ?? 'UTC',
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          }).format(new Date(sheet.lastUpdated))
+        ? (formatInstant(sheet.lastUpdated, event.timezone ?? 'UTC', STAMP) ?? formatInstant(sheet.lastUpdated, 'UTC', STAMP))
         : null,
       business: profile?.businessName ?? null,
     }
-  } catch {
+  } catch (err) {
+    console.error('run of show print failed', err)
     loaded = null
   }
 
@@ -90,8 +93,8 @@ export default async function RunOfShowPrintPage({
         </p>
       </header>
       <ol className="flex flex-col" aria-label="Run of show">
-        {sheet.rows.map((r, i) => (
-          <li key={i} className="grid gap-x-3 border-b py-1.5 break-inside-avoid sm:grid-cols-[5.5rem_1fr]">
+        {sheet.rows.map((r) => (
+          <li key={r.id} className="grid gap-x-3 border-b py-1.5 break-inside-avoid sm:grid-cols-[5.5rem_1fr]">
             <div className="font-medium tabular-nums">{r.time}</div>
             <div className="flex flex-col gap-0.5">
               <div>

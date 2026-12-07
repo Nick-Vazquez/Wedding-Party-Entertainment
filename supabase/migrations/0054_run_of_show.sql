@@ -142,3 +142,6 @@ grant execute on function insert_run_of_show_item(uuid, int, jsonb) to authentic
 alter table events
   add column planning jsonb not null default '{}'
   check (jsonb_typeof(planning) = 'object');
+
+-- Set by the planning API on every planning write; null until first edit.
+alter table events add column planning_updated_at timestamptz;

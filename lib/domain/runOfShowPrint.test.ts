@@ -72,4 +72,11 @@ describe('buildPrintSheet', () => {
     expect(buildPrintSheet(items, planning, 'dj').lastUpdated).toBe('2026-12-03T10:00:00Z')
     expect(buildPrintSheet([], planning, 'dj').lastUpdated).toBeNull()
   })
+
+  it('lastUpdated covers a planning edit newer than every item', () => {
+    const items = [item({ updatedAt: '2026-12-01T10:00:00Z' })]
+    expect(buildPrintSheet(items, planning, 'dj', '2026-12-05T09:00:00Z').lastUpdated).toBe('2026-12-05T09:00:00Z')
+    expect(buildPrintSheet(items, planning, 'dj', '2026-11-01T09:00:00Z').lastUpdated).toBe('2026-12-01T10:00:00Z')
+    expect(buildPrintSheet([], planning, 'dj', '2026-12-05T09:00:00Z').lastUpdated).toBe('2026-12-05T09:00:00Z')
+  })
 })
