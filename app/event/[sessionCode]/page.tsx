@@ -1,3 +1,4 @@
+import { GuestPage } from '@/components/GuestPage'
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import Link from 'next/link'
@@ -25,9 +26,9 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
 
   if (!event) {
     return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <p className="text-sm text-muted-foreground">Session not found. Check the code and try again.</p>
-      </main>
+      </GuestPage>
     )
   }
 
@@ -68,7 +69,7 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
   return (
     <>
       {watcher}
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <div className="flex items-center gap-3">
           {event.logoUrl && (
             <img src={event.logoUrl} alt="" width={48} height={48} className="size-12 rounded object-contain" />
@@ -96,7 +97,7 @@ async function EventHub({ params }: { params: Promise<{ sessionCode: string }> }
           ))}
         </div>
         <DjFooter footer={event.djFooter} />
-      </main>
+      </GuestPage>
     </>
   )
 }
@@ -105,9 +106,9 @@ export default function EventHubPage({ params }: { params: Promise<{ sessionCode
   return (
     <Suspense
       fallback={
-        <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <GuestPage>
           <p className="text-sm text-muted-foreground">Loading...</p>
-        </main>
+        </GuestPage>
       }
     >
       <EventHub params={params} />

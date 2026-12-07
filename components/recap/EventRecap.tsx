@@ -1,3 +1,4 @@
+import { GuestPage } from '@/components/GuestPage'
 import { DjFooter } from '@/components/DjFooter'
 import { YourNightCard } from '@/components/yourNight/YourNightCard'
 import { Leaderboard } from '@/components/Leaderboard'
@@ -14,7 +15,7 @@ export async function EventRecap({ event, recapSlug }: { event: EventConfig; rec
   const date = formatEventDate(event.startsAt, event.timezone)
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+    <GuestPage>
       <RecapHeader event={event}>{date && <p className="text-muted-foreground">{date}</p>}</RecapHeader>
       <YourNightCard
         eventId={event.id}
@@ -47,6 +48,6 @@ export async function EventRecap({ event, recapSlug }: { event: EventConfig; rec
         </RecapSection>
       )}
       <DjFooter footer={event.djFooter} />
-    </main>
+    </GuestPage>
   )
 }

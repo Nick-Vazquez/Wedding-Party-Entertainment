@@ -1,3 +1,4 @@
+import { GuestPage } from '@/components/GuestPage'
 import type { Metadata } from 'next'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { DjFooter } from '@/components/DjFooter'
@@ -22,7 +23,7 @@ export default async function FindPage({ params }: { params: Promise<{ eventCode
   const event = await getEventByJoinCode(eventCode)
 
   if (!event) {
-    return <main><p>Event not found. Check the link and try again.</p></main>
+    return <GuestPage><p>Event not found. Check the link and try again.</p></GuestPage>
   }
 
   const { phase, changesAt, now } = currentPhase(event)
@@ -43,9 +44,9 @@ export default async function FindPage({ params }: { params: Promise<{ eventCode
       {published ? (
         <FindClient eventId={event.id} eventCode={event.originalJoinCode} />
       ) : (
-        <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <GuestPage>
           <p className="text-sm text-muted-foreground">Seating isn&apos;t published yet.</p>
-        </main>
+        </GuestPage>
       )}
       <DjFooter footer={event.djFooter} />
     </>

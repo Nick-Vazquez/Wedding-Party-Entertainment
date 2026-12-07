@@ -63,7 +63,7 @@ export default async function DjAccountPage({
   const { saved, error } = await searchParams
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
       <Link href="/dj" className="text-sm text-muted-foreground hover:underline">
         ← Back to events
       </Link>

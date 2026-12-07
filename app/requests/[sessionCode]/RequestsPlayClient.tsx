@@ -1,5 +1,6 @@
 'use client'
 
+import { GuestPage } from '@/components/GuestPage'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
@@ -118,8 +119,7 @@ export default function RequestsPlayClient({
   const votedRequestIds = new Set(votes.filter((v) => v.voterId === voterId).map((v) => v.requestId))
 
   return (
-    // w-full: without it the flex-column body sizes <main> to its unwrapped content, so long titles push it past the screen.
-    <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4">
+    <GuestPage>
       <h1 className="text-xl font-semibold">Request a song</h1>
       {device && <RequesterName eventCode={eventCode} name={device.guestName} onSave={update} />}
       <form onSubmit={search} className="flex gap-2">
@@ -176,6 +176,6 @@ export default function RequestsPlayClient({
         )}
       />
       {voteError && <p className="text-sm text-destructive">Couldn&apos;t register your vote, try again.</p>}
-    </main>
+    </GuestPage>
   )
 }
