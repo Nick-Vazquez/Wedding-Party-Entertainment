@@ -2,6 +2,7 @@ import type { SongRef } from './songRef'
 import type { AnnouncedPerson, RunOfShowItem } from './runOfShow'
 import type { EventSong, SongListKey } from './songLists'
 import { sameSong } from './songMatch'
+import { INSERTABLE_MOMENTS, STANDARD_WEDDING } from './runOfShowTemplates'
 import type { Answer, Answers, Question } from './questionnaire'
 
 export type Change = {
@@ -57,18 +58,25 @@ export function diffAnswers(questions: Question[], applied: Answers, current: An
   return out
 }
 
+export function humanizeMomentKey(key: string): string {
+  const known = [...STANDARD_WEDDING.body.items, ...INSERTABLE_MOMENTS].find((t) => t.momentKey === key)
+  if (known) return known.title
+  const text = key.replace(/_/g, ' ').trim()
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 const asSongs = (a: Answer | undefined): SongRef[] => (Array.isArray(a) ? (a as SongRef[]) : [])
 
 export function planApply(change: Change, question: Question, ctx: ApplyContext): ApplyAction[] {
   if (isEmpty(change.before) && isEmpty(change.after)) return []
   const { before, after } = change
-  const unplaceable = (): ApplyAction[] => [
-    { kind: 'unplaceable', reason: `Can't place: no ${question.label} in the run of show` },
+  const unplaceable = (key: string): ApplyAction[] => [
+    { kind: 'unplaceable', reason: `Can't place: no ${humanizeMomentKey(key)} moment in the run of show` },
   ]
   switch (question.type) {
     case 'moment_song': {
       const item = ctx.items.find((i) => i.momentKey === question.momentKey)
-      if (!item) return unplaceable()
+      if (!item) return unplaceable(question.momentKey)
       const a = after !== undefined && !Array.isArray(after) && typeof after === 'object' ? after : null
       const song = a && 'song' in a ? a.song : null
       const note = a && 'note' in a ? a.note : ''
@@ -81,7 +89,7 @@ export function planApply(change: Change, question: Question, ctx: ApplyContext)
       }
       const momentKey = question.target.momentKey
       const item = ctx.items.find((i) => i.momentKey === momentKey)
-      if (!item) return unplaceable()
+      if (!item) return unplaceable(momentKey)
       return [{ kind: 'set_moment_people', itemId: item.id, people }]
     }
     case 'short_text':

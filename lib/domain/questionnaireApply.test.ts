@@ -71,9 +71,9 @@ describe('planApply', () => {
     ])
   })
   it('moment_song with no matching item is unplaceable', () => {
-    const q: Question = { id: 'q', type: 'moment_song', label: 'Cake cutting', momentKey: 'cake', allowNote: false, ...base }
+    const q: Question = { id: 'q', type: 'moment_song', label: 'Our cake song', momentKey: 'cake_cutting', allowNote: false, ...base }
     expect(planApply(chg(undefined, { song: song('A'), note: '' }), q, ctx)).toEqual([
-      { kind: 'unplaceable', reason: "Can't place: no Cake cutting in the run of show" },
+      { kind: 'unplaceable', reason: "Can't place: no Cake cutting moment in the run of show" },
     ])
   })
   it('couple people keeps only name and phonetic', () => {
@@ -88,7 +88,20 @@ describe('planApply', () => {
     const q: Question = { id: 'q', type: 'people', label: 'Party', target: { kind: 'moment', momentKey: 'grand_entrance' }, roleHint: '', ...base }
     expect(planApply(chg(undefined, people), q, ctx)).toEqual([{ kind: 'set_moment_people', itemId: 'i2', people }])
     const q2: Question = { ...q, target: { kind: 'moment', momentKey: 'nope' } }
-    expect(planApply(chg(undefined, people), q2, ctx)[0].kind).toBe('unplaceable')
+    expect(planApply(chg(undefined, people), q2, ctx)).toEqual([
+      { kind: 'unplaceable', reason: "Can't place: no Nope moment in the run of show" },
+    ])
+    const q3: Question = { ...q, target: { kind: 'moment', momentKey: 'sparkle_time' } }
+    expect(planApply(chg(undefined, people), q3, ctx)).toEqual([
+      { kind: 'unplaceable', reason: "Can't place: no Sparkle time moment in the run of show" },
+    ])
+  })
+  it('moment people cleared to none', () => {
+    const q: Question = { id: 'q', type: 'people', label: 'Party', target: { kind: 'moment', momentKey: 'grand_entrance' }, roleHint: '', ...base }
+    const p = { name: 'Ann', phonetic: '', role: '', partner: '' }
+    const [a] = planApply(chg([p], undefined), q, ctx)
+    expect(a).toEqual({ kind: 'set_moment_people', itemId: 'i2', people: [] })
+    expect(describeAction(a, ctx)).toBe('Clears the people on Grand entrance')
   })
   it('couple_introduction short_text', () => {
     const q: Question = { id: 'q', type: 'short_text', label: 'Intro', target: 'couple_introduction', ...base }
@@ -111,6 +124,17 @@ describe('planApply', () => {
       const c = { ...ctx, songs: [row('r1', 'Dup', 'dj')] }
       expect(planApply(chg(undefined, [song('Dup'), song('New')]), q, c)).toEqual([
         { kind: 'add_songs', list: 'do_not_play', songs: [song('New')] },
+      ])
+    })
+    it('does not re-add a song already in before (DJ deleted an applied client song)', () => {
+      expect(planApply(chg([song('Applied')], [song('Applied'), song('New')]), q, ctx)).toEqual([
+        { kind: 'add_songs', list: 'do_not_play', songs: [song('New')] },
+      ])
+      expect(planApply(chg([song('Applied')], [song('Applied')]), q, ctx)).toEqual([{ kind: 'mark_seen' }])
+    })
+    it('dedupes within the same batch', () => {
+      expect(planApply(chg(undefined, [song('Twice'), song('Twice')]), q, ctx)).toEqual([
+        { kind: 'add_songs', list: 'do_not_play', songs: [song('Twice')] },
       ])
     })
     it('removes only client rows that match removed songs', () => {
