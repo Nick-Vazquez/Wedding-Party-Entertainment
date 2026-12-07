@@ -225,3 +225,29 @@ export async function planningTemplateNames(djUserId: string): Promise<string[]>
   if (error) throw error
   return data.map((r) => r.name)
 }
+
+export async function seedRunOfShowItem(
+  eventId: string,
+  title: string,
+  opts: { position?: number; momentKey?: string | null } = {}
+): Promise<{ id: string }> {
+  const { data, error } = await serviceClient()
+    .from('run_of_show_items')
+    .insert({ event_id: eventId, title, position: opts.position ?? 0, moment_key: opts.momentKey ?? null })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function runOfShowRows(
+  eventId: string
+): Promise<{ id: string; title: string; moment_key: string | null; planned_minutes: number | null; people: unknown }[]> {
+  const { data, error } = await serviceClient()
+    .from('run_of_show_items')
+    .select('id, title, moment_key, planned_minutes, people')
+    .eq('event_id', eventId)
+    .order('position')
+  if (error) throw error
+  return data
+}

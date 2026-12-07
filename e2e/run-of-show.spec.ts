@@ -1,0 +1,145 @@
+import type { Page } from '@playwright/test'
+import { test, expect } from './helpers/fixtures'
+import { loginAsDj } from './helpers/djLogin'
+import { seedEvent, teardownEvent, seedRunOfShowItem, runOfShowRows, updateSeededEvent } from './helpers/seed'
+import { zonedToUtc } from '../lib/domain/eventTime'
+
+const TZ = 'America/Chicago'
+
+function rows(page: Page) {
+  return page.getByRole('list', { name: 'Run of show items' }).locator(':scope > li')
+}
+const row = (page: Page, title: string) => rows(page).filter({ hasText: title }).first()
+
+async function blurByHeading(page: Page) {
+  await page.getByRole('heading', { name: 'Run of show' }).click()
+}
+
+// dnd-kit KeyboardSensor; gating mirrors e2e/planning-songs.spec.ts.
+async function keyboardMoveUp(page: Page, title: string, above: string) {
+  const handle = row(page, title).getByRole('button', { name: `Reorder ${title}` })
+  await handle.focus()
+  await page.keyboard.press('Space')
+  await expect(handle).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
+  await page.keyboard.press('ArrowUp')
+  await expect(row(page, above)).toHaveAttribute('style', /translate3d\(0px, [1-9][\d.]*px/)
+  await page.keyboard.press('Space')
+  await expect(handle).not.toHaveAttribute('aria-pressed', 'true')
+}
+
+test('run of show editor: template, times, shift, people, reorder, moments, duplicate', async ({ page, seededEvent }) => {
+  await updateSeededEvent(seededEvent.eventId, { starts_at: zonedToUtc('2030-06-15', '17:00', TZ), timezone: TZ })
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+
+  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await expect(rows(page)).toHaveCount(13)
+  await expect(row(page, 'Cocktail hour')).toContainText('5:00 PM')
+  await expect(row(page, 'Grand entrance')).toContainText('6:00 PM')
+  await expect(row(page, 'Dinner')).toContainText('6:20 PM')
+
+  // Time edit with shift on: following unpinned items move, pinned Dinner does not.
+  await row(page, 'Cocktail hour').getByRole('button', { name: 'Edit Cocktail hour' }).click()
+  await page.getByLabel('Time', { exact: true }).fill('17:15')
+  await expect(page.getByLabel('Shift the items after this')).toBeChecked()
+  const shift = page.waitForResponse((r) => r.url().endsWith('/run-of-show/shift') && r.request().method() === 'POST')
+  await blurByHeading(page)
+  expect((await shift).ok()).toBe(true)
+  await expect(row(page, 'Cocktail hour')).toContainText('5:15 PM')
+  await expect(row(page, 'Grand entrance')).toContainText('6:15 PM')
+  await expect(row(page, 'Dinner')).toContainText('6:20 PM')
+
+  // Person on Grand entrance.
+  await row(page, 'Grand entrance').getByRole('button', { name: 'Edit Grand entrance' }).click()
+  const editor = page.getByRole('group', { name: 'Edit Grand entrance' })
+  await editor.getByRole('button', { name: 'Add person' }).click()
+  const person = editor.getByRole('group', { name: 'Person 1' })
+  await person.getByLabel('Name').fill('Priya Raman')
+  await person.getByLabel('Phonetic').fill('PREE-yuh RAH-mun')
+  const savePerson = page.waitForResponse((r) => r.url().includes('/run-of-show/') && r.request().method() === 'PATCH')
+  await blurByHeading(page)
+  expect((await savePerson).ok()).toBe(true)
+
+  // Toasts above Dinner persists across reload, along with the person.
+  const reorder = page.waitForResponse((r) => r.url().endsWith('/reorder') && r.request().method() === 'PATCH')
+  await keyboardMoveUp(page, 'Toasts', 'Dinner')
+  expect((await reorder).ok()).toBe(true)
+  await page.reload()
+  const titles = await rows(page).locator('button[aria-expanded]').evaluateAll((els) =>
+    els.map((e) => e.getAttribute('aria-label')?.replace(/^Edit /, ''))
+  )
+  expect(titles.indexOf('Toasts')).toBe(titles.indexOf('Dinner') - 1)
+  await row(page, 'Grand entrance').getByRole('button', { name: 'Edit Grand entrance' }).click()
+  const person2 = page.getByRole('group', { name: 'Edit Grand entrance' }).getByRole('group', { name: 'Person 1' })
+  await expect(person2.getByLabel('Name')).toHaveValue('Priya Raman')
+  await expect(person2.getByLabel('Phonetic')).toHaveValue('PREE-yuh RAH-mun')
+
+  // Applying again asks before replacing.
+  await page.getByRole('button', { name: 'Apply template' }).click()
+  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await expect(page.getByText('Replace the current run of show?')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(rows(page)).toHaveCount(13)
+
+  // Add moment: Hora is offered once.
+  await page.getByRole('button', { name: 'Add moment' }).click()
+  await page.getByRole('button', { name: 'Hora' }).click()
+  await expect(rows(page)).toHaveCount(14)
+  await page.getByRole('button', { name: 'Add moment' }).click()
+  await expect(page.getByRole('list', { name: 'Moments' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Moments' }).getByRole('button', { name: 'Hora' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Custom moment' })).toBeVisible()
+
+  // Duplicate First dance twice; copies carry no moment key.
+  await row(page, 'First dance').getByRole('button', { name: 'Edit First dance' }).click()
+  await page.getByRole('button', { name: 'Duplicate' }).click()
+  await expect(rows(page)).toHaveCount(15)
+  await page.getByRole('button', { name: 'Duplicate' }).click()
+  await expect(rows(page)).toHaveCount(16)
+  await expect(rows(page).filter({ hasText: 'First dance' })).toHaveCount(3)
+  const stored = await runOfShowRows(seededEvent.eventId)
+  const firstDances = stored.filter((r) => r.title === 'First dance')
+  expect(firstDances.map((r) => r.moment_key).sort()).toEqual(['first_dance', null, null])
+})
+
+test('run of show: an event without a start time gets TBD times', async ({ page, seededEvent }) => {
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await expect(page.getByRole('button', { name: 'Start blank' })).toBeVisible()
+  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await expect(rows(page)).toHaveCount(13)
+  await expect(row(page, 'Grand entrance')).toContainText('TBD')
+})
+
+test("run of show API: another DJ's item is untouchable, template and moment guards", async ({ page, seededEvent }) => {
+  const other = await seedEvent()
+  try {
+    const foreign = await seedRunOfShowItem(other.eventId, 'Foreign', { momentKey: 'dinner' })
+    await seedRunOfShowItem(seededEvent.eventId, 'Mine', { momentKey: 'dinner' })
+    await loginAsDj(page, seededEvent.djEmail)
+
+    for (const eventId of [seededEvent.eventId, other.eventId]) {
+      const url = `/api/dj/${eventId}/run-of-show/${foreign.id}`
+      expect((await page.request.patch(url, { data: { title: 'hax' } })).status()).toBe(404)
+      expect((await page.request.delete(url)).status()).toBe(404)
+    }
+    expect(
+      (await page.request.post(`/api/dj/${seededEvent.eventId}/run-of-show/shift`, { data: { itemId: foreign.id, deltaMinutes: 5 } })).status()
+    ).toBe(404)
+    expect((await runOfShowRows(other.eventId)).map((r) => r.title)).toEqual(['Foreign'])
+
+    const applied = await page.request.put(`/api/dj/${seededEvent.eventId}/run-of-show`, { data: { template: 'standard' } })
+    expect(applied.status()).toBe(409)
+    expect((await applied.json()).error).toBe('HAS_ITEMS')
+
+    const dup = await page.request.post(`/api/dj/${seededEvent.eventId}/run-of-show`, {
+      data: { title: 'Second dinner', momentKey: 'dinner' },
+    })
+    expect(dup.status()).toBe(409)
+    expect((await dup.json()).error).toBe('MOMENT_EXISTS')
+    expect((await runOfShowRows(seededEvent.eventId)).map((r) => r.title)).toEqual(['Mine'])
+  } finally {
+    await teardownEvent(other)
+  }
+})
