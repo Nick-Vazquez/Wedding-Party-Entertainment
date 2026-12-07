@@ -39,6 +39,32 @@ describe('parseSongRef', () => {
   })
 })
 
+describe('parseSongRef limits', () => {
+  const base = { title: 'a', artist: 'b' }
+  it('accepts title/artist at 200 and rejects 201', () => {
+    expect(parseSongRef({ title: 'x'.repeat(200), artist: 'b' })).not.toBeNull()
+    expect(parseSongRef({ title: 'x'.repeat(201), artist: 'b' })).toBeNull()
+    expect(parseSongRef({ title: 'a', artist: 'x'.repeat(201) })).toBeNull()
+  })
+  it('measures title length after trim', () => {
+    expect(parseSongRef({ title: ` ${'x'.repeat(200)} `, artist: 'b' })).not.toBeNull()
+  })
+  it.each([
+    ['isrc', 20],
+    ['provider', 40],
+    ['providerTrackId', 100],
+  ])('nulls %s over %i chars and keeps it at the limit', (key, max) => {
+    expect(parseSongRef({ ...base, [key]: 'x'.repeat(max) })?.[key as 'isrc']).toBe('x'.repeat(max))
+    expect(parseSongRef({ ...base, [key]: 'x'.repeat(max + 1) })?.[key as 'isrc']).toBeNull()
+  })
+  it('keeps https album art and nulls everything else', () => {
+    expect(parseSongRef({ ...base, albumArtUrl: 'https://img/x.jpg' })?.albumArtUrl).toBe('https://img/x.jpg')
+    for (const u of ['http://img/x.jpg', 'javascript:alert(1)', 'data:image/png;base64,AA', 'not a url', 'https://a/' + 'x'.repeat(2048)]) {
+      expect(parseSongRef({ ...base, albumArtUrl: u })?.albumArtUrl).toBeNull()
+    }
+  })
+})
+
 describe('freeTextSong', () => {
   it('trims and leaves provider fields null', () => {
     expect(freeTextSong(' At Last ', 'Etta James')).toEqual({

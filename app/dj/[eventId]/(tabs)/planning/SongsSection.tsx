@@ -61,6 +61,9 @@ function SongRow({
       <span className="min-w-0 flex-1 truncate text-sm">
         {entry.song.title} <span className="text-muted-foreground">{entry.song.artist}</span>
       </span>
+      {entry.source === 'client' && (
+        <span className="rounded border px-1.5 text-xs text-muted-foreground">Couple</span>
+      )}
       <Input
         value={note}
         onChange={(e) => setNote(e.target.value)}

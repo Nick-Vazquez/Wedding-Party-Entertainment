@@ -10,6 +10,8 @@ export default async function PlanningPage({ params }: { params: Promise<{ event
   const { supabase } = await requireDjOwnedEvent(eventId)
   const songs = await listEventSongs(supabase, eventId)
 
+  const songsRevision = songs.map((s) => `${s.id}:${s.list}:${s.position}:${s.note ?? ''}`).join('|')
+
   return (
     <main className="flex flex-col gap-4">
       <Card>
@@ -24,7 +26,8 @@ export default async function PlanningPage({ params }: { params: Promise<{ event
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">Coming soon.</CardContent>
       </Card>
-      <SongsSection eventId={eventId} initialSongs={songs} />
+      {/* Keyed on server state so a router.refresh() remounts with fresh props. */}
+      <SongsSection key={songsRevision} eventId={eventId} initialSongs={songs} />
     </main>
   )
 }

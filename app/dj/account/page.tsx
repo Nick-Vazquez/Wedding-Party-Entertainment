@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { isUuid } from '@/lib/auth/djEventApi'
 import { createClient } from '@/lib/supabase/serverClient'
 import { getDjProfile, saveDjProfile } from '@/lib/db/djProfiles'
 import { listTemplates, renameTemplate, deleteTemplate } from '@/lib/db/planningTemplates'
@@ -18,6 +19,7 @@ export const instant = false
 const MAX_LOGO_BYTES = 4 * 1024 * 1024
 
 const errors: Record<string, string> = {
+  templateNotFound: 'That template no longer exists. Nothing was changed.',
   templateName: 'Template names must be 1 to 80 characters. Nothing was saved.',
   url: 'Booking URL must start with http:// or https://. Nothing was saved.',
   handle: 'Instagram handle can only use letters, numbers, periods and underscores (30 max). Nothing was saved.',
@@ -67,14 +69,18 @@ async function renameTemplateAction(formData: FormData) {
   await requireDjUserId()
   const name = String(formData.get('name') ?? '').trim()
   if (name.length < 1 || name.length > 80) redirect('/dj/account?error=templateName')
-  await renameTemplate(String(formData.get('id') ?? ''), name)
+  const id = String(formData.get('id') ?? '')
+  if (!isUuid(id)) redirect('/dj/account?error=templateNotFound')
+  if (!(await renameTemplate(id, name))) redirect('/dj/account?error=templateNotFound')
   redirect('/dj/account?saved=template')
 }
 
 async function deleteTemplateAction(formData: FormData) {
   'use server'
   await requireDjUserId()
-  await deleteTemplate(String(formData.get('id') ?? ''))
+  const id = String(formData.get('id') ?? '')
+  if (!isUuid(id)) redirect('/dj/account?error=templateNotFound')
+  if (!(await deleteTemplate(id))) redirect('/dj/account?error=templateNotFound')
   redirect('/dj/account?saved=templateDeleted')
 }
 

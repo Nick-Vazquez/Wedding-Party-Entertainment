@@ -57,17 +57,26 @@ export async function addEventSong(
   return { id: data.id }
 }
 
-export async function removeEventSong(supabase: SupabaseClient, id: string): Promise<void> {
-  const { error } = await supabase.from('event_songs').delete().eq('id', id)
+export async function removeEventSong(
+  supabase: SupabaseClient,
+  eventId: string,
+  id: string
+): Promise<void> {
+  const { error } = await supabase.from('event_songs').delete().eq('id', id).eq('event_id', eventId)
   if (error) throw error
 }
 
 export async function updateEventSongNote(
   supabase: SupabaseClient,
+  eventId: string,
   id: string,
   note: string | null
 ): Promise<void> {
-  const { error } = await supabase.from('event_songs').update({ note }).eq('id', id)
+  const { error } = await supabase
+    .from('event_songs')
+    .update({ note })
+    .eq('id', id)
+    .eq('event_id', eventId)
   if (error) throw error
 }
 

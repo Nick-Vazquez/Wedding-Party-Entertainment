@@ -22,12 +22,16 @@ export function normalizeSongText(s: string): string {
   return t.replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
 }
 
+// Any tier matching is enough: same ISRC, same provider track, or same
+// normalized title + artist. Tiers never veto each other, because one recording
+// is often released under several ISRCs (single, album, remaster).
 export function sameSong(a: SongRef, b: SongRef): boolean {
-  if (a.isrc && b.isrc) return a.isrc.toUpperCase() === b.isrc.toUpperCase()
+  if (a.isrc && b.isrc && a.isrc.toUpperCase() === b.isrc.toUpperCase()) return true
   if (
-    a.provider && a.providerTrackId && a.provider === b.provider && b.providerTrackId
+    a.provider && a.providerTrackId && a.provider === b.provider &&
+    a.providerTrackId === b.providerTrackId
   ) {
-    return a.providerTrackId === b.providerTrackId
+    return true
   }
   return (
     normalizeSongText(a.title) === normalizeSongText(b.title) &&

@@ -1,18 +1,32 @@
 import { z } from 'zod'
 import type { Track } from './musicCatalog'
 
-const required = z.string().trim().min(1)
-const nullable = z.string().nullable().default(null).catch(null)
+const required = z.string().trim().min(1).max(200)
+const nullableText = (max: number) => z.string().max(max).nullable().default(null).catch(null)
+// https only: the URL is rendered as an <img src> on pages the DJ and guests open.
+const artUrl = z
+  .string()
+  .max(2048)
+  .refine((u) => {
+    try {
+      return new URL(u).protocol === 'https:'
+    } catch {
+      return false
+    }
+  })
+  .nullable()
+  .default(null)
+  .catch(null)
 
 // Title and artist are the identity; an entry without them is dropped by the
 // caller (parseSongRef returns null). Everything else degrades to null.
 export const songRefSchema = z.object({
   title: required,
   artist: required,
-  isrc: nullable,
-  provider: nullable,
-  providerTrackId: nullable,
-  albumArtUrl: nullable,
+  isrc: nullableText(20),
+  provider: nullableText(40),
+  providerTrackId: nullableText(100),
+  albumArtUrl: artUrl,
 })
 
 export type SongRef = z.infer<typeof songRefSchema>

@@ -7,7 +7,7 @@ import { songRefSchema } from '@/lib/domain/songRef'
 const bodySchema = z.object({
   list: z.enum(['must_play', 'do_not_play']),
   song: songRefSchema,
-  note: z.string().trim().min(1).nullable().optional(),
+  note: z.string().trim().min(1).max(500).nullable().optional(),
 })
 
 export async function POST(request: Request, { params }: { params: Promise<{ eventId: string }> }) {

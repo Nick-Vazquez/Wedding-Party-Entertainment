@@ -32,6 +32,14 @@ describe('flagDoNotPlay', () => {
     expect(out.get('r1')).toEqual({ note: null })
   })
 
+  it('flags a different Spotify id and ISRC with the same title and artist', () => {
+    const out = flagDoNotPlay(
+      [req({ isrc: 'USABC1' })],
+      [entry({ title: 'Shout', artist: 'Tears for Fears', isrc: 'USXYZ9', provider: 'spotify', providerTrackId: 'other' })],
+    )
+    expect(out.get('r1')).toEqual({ note: null })
+  })
+
   it('does not flag unrelated songs', () => {
     expect(flagDoNotPlay([req()], [entry({ title: 'Other', artist: 'Someone' })]).size).toBe(0)
   })

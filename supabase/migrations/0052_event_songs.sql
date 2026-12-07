@@ -25,7 +25,7 @@ create table event_songs (
 );
 
 create unique index event_songs_event_list_isrc_key
-  on event_songs (event_id, list, isrc) where isrc is not null;
+  on event_songs (event_id, list, upper(isrc)) where isrc is not null;
 create index event_songs_event_list_position_idx
   on event_songs (event_id, list, position);
 

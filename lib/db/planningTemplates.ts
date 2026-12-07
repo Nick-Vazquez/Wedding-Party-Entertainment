@@ -27,14 +27,16 @@ export async function saveTemplate(kind: TemplateKind, name: string, body: unkno
   return { id: data.id }
 }
 
-export async function renameTemplate(id: string, name: string): Promise<void> {
+export async function renameTemplate(id: string, name: string): Promise<boolean> {
   const supabase = await createClient()
-  const { error } = await supabase.from('planning_templates').update({ name }).eq('id', id)
+  const { data, error } = await supabase.from('planning_templates').update({ name }).eq('id', id).select('id')
   if (error) throw error
+  return data.length > 0
 }
 
-export async function deleteTemplate(id: string): Promise<void> {
+export async function deleteTemplate(id: string): Promise<boolean> {
   const supabase = await createClient()
-  const { error } = await supabase.from('planning_templates').delete().eq('id', id)
+  const { data, error } = await supabase.from('planning_templates').delete().eq('id', id).select('id')
   if (error) throw error
+  return data.length > 0
 }

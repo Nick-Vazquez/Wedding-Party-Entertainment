@@ -37,6 +37,9 @@ describe('sameSong', () => {
     ['ISRC on one side only falls back to text',
       song({ title: 'September', artist: 'Earth Wind Fire', isrc: 'USABC1' }),
       freeTextSong('September', 'Earth Wind Fire')],
+    ['different ISRCs, same normalized title and artist',
+      song({ title: 'Shout', artist: 'Tears for Fears', isrc: 'GBAAA1' }),
+      song({ title: 'Shout (Remastered 2011)', artist: 'Tears for Fears', isrc: 'GBAAA2' })],
   ]
   it.each(matches)('matches: %s', (_n, a, b) => {
     expect(sameSong(a, b)).toBe(true)
@@ -44,12 +47,12 @@ describe('sameSong', () => {
   })
 
   const nonMatches: [string, SongRef, SongRef][] = [
-    ['different ISRCs, identical text',
-      song({ title: 'Same', artist: 'Same', isrc: 'USABC1' }),
-      song({ title: 'Same', artist: 'Same', isrc: 'USABC2' })],
-    ['different provider ids, identical text',
-      song({ title: 'Same', artist: 'Same', provider: 'spotify', providerTrackId: 't1' }),
-      song({ title: 'Same', artist: 'Same', provider: 'spotify', providerTrackId: 't2' })],
+    ['same provider, different ids, different text',
+      song({ title: 'One', artist: 'A', provider: 'spotify', providerTrackId: 't1' }),
+      song({ title: 'Two', artist: 'B', provider: 'spotify', providerTrackId: 't2' })],
+    ['different ISRCs, different text',
+      song({ title: 'One', artist: 'A', isrc: 'USABC1' }),
+      song({ title: 'Two', artist: 'B', isrc: 'USABC2' })],
     ['same title, different artist',
       freeTextSong('Love Story', 'Taylor Swift'),
       freeTextSong('Love Story', 'Indila')],
