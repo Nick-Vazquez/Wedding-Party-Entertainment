@@ -20,7 +20,7 @@ export function ChoiceInput(props: Props) {
 
   // Blank "other" text is not an answer; text equal to an option would be a duplicate.
   const otherValue = (on: boolean, text: string) =>
-    on && text.trim() !== '' && !options.includes(text.trim()) ? text : undefined
+    on && text.trim() !== '' && !options.includes(text.trim()) ? text.trim() : undefined
 
   function emitMulti(nextPicked: string[], on: boolean, text: string) {
     if (!props.multiple) return

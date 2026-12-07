@@ -26,7 +26,7 @@ export function MomentSongInput({ labelledBy, value, allowNote, onChange }: Prop
             type="button"
             variant="ghost"
             size="sm"
-            aria-label={`Remove ${value.song.title}`}
+            aria-label={`Change ${value.song.title}`}
             onClick={() => onChange({ ...value, song: null })}
           >
             Change

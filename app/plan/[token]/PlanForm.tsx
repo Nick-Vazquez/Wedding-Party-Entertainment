@@ -15,6 +15,8 @@ import { SongListInput } from './inputs/SongListInput'
 import { TextInput } from './inputs/TextInput'
 
 const DEBOUNCE_MS = 800
+const RETRY_MS = 3000
+const KEEPALIVE_MAX_BYTES = 60 * 1024
 const INACTIVE_COPY = "This link isn't active. Ask your DJ for a new one."
 const LOCKED_COPY = 'Your DJ has finalized the plan.'
 
@@ -53,58 +55,134 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
   const savedVersion = React.useRef(0)
   const inFlight = React.useRef<Promise<boolean> | null>(null)
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retryTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retried = React.useRef(false)
+  const questionsRef = React.useRef(initial.questions)
 
-  const applyStatus = React.useCallback((status: unknown): boolean => {
-    if (status === 'locked') setLocked(true)
-    if (status === 'inactive') setInactive(true)
-    return status === 'ok'
+  const clearTimers = React.useCallback(() => {
+    for (const t of [timer, retryTimer]) {
+      if (t.current) clearTimeout(t.current)
+      t.current = null
+    }
   }, [])
+  // Treats everything edited so far as settled, so a rejected edit isn't re-sent and
+  // doesn't block reloads.
+  const markClean = React.useCallback(() => {
+    clearTimers()
+    savedVersion.current = version.current
+  }, [clearTimers])
+  const hasLocalEdits = () =>
+    timer.current !== null || inFlight.current !== null || savedVersion.current < version.current
 
-  const sendOnce = React.useCallback((): Promise<boolean> => {
+  // Replaces local state with the server's, unless the couple edits during the fetch.
+  const reloadFromServer = React.useCallback(async () => {
     const v = version.current
-    const p = fetch(api, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(answersRef.current),
-      cache: 'no-store',
-    })
-      .catch(() => null)
-      .then(readStatus)
-      .then((status) => {
-        inFlight.current = null
-        const ok = applyStatus(status)
-        if (ok) savedVersion.current = Math.max(savedVersion.current, v)
-        return ok
+    const res = await fetch(api, { cache: 'no-store' }).catch(() => null)
+    const body = res ? ((await res.json().catch(() => null)) as (PlanPage & { status: string }) | null) : null
+    if (!body || version.current !== v || hasLocalEdits()) return
+    if (body.status === 'inactive') return setInactive(true)
+    if (body.status !== 'ok') return
+    const fresh: PlanPage = body
+    const changed =
+      JSON.stringify(fresh.answers) !== JSON.stringify(answersRef.current) ||
+      JSON.stringify(fresh.questions) !== JSON.stringify(questionsRef.current)
+    setPlan(fresh)
+    setLocked(fresh.locked)
+    if (changed) {
+      answersRef.current = fresh.answers
+      questionsRef.current = fresh.questions
+      setAnswers(fresh.answers)
+      setRevision((r) => r + 1)
+    }
+  }, [api])
+
+  // A final refusal (locked / inactive / invalid) settles the bookkeeping so it is never
+  // re-sent; anything else (network, 5xx) stays pending for a retry.
+  const handleWriteStatus = React.useCallback(
+    (status: unknown): 'ok' | 'rejected' | 'network' => {
+      if (status === 'ok') return 'ok'
+      if (status === 'locked') {
+        markClean()
+        setLocked(true)
+        void reloadFromServer()
+        return 'rejected'
+      }
+      if (status === 'inactive') {
+        markClean()
+        setInactive(true)
+        return 'rejected'
+      }
+      if (status === 'invalid') {
+        markClean()
+        return 'rejected'
+      }
+      return 'network'
+    },
+    [markClean, reloadFromServer]
+  )
+
+  const sendOnce = React.useCallback(
+    (keepalive: boolean): Promise<'ok' | 'rejected' | 'network'> => {
+      const v = version.current
+      const body = JSON.stringify(answersRef.current)
+      const p = fetch(api, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        cache: 'no-store',
+        // keepalive lets the save outlive a closing tab, but browsers cap it at 64 KB.
+        keepalive: keepalive && new TextEncoder().encode(body).length <= KEEPALIVE_MAX_BYTES,
       })
-    inFlight.current = p
-    return p
-  }, [api, applyStatus])
+        .catch(() => null)
+        .then(readStatus)
+        .then((status) => {
+          inFlight.current = null
+          const outcome = handleWriteStatus(status)
+          if (outcome === 'ok') savedVersion.current = Math.max(savedVersion.current, v)
+          return outcome
+        })
+      inFlight.current = p.then((o) => o === 'ok')
+      return p
+    },
+    [api, handleWriteStatus]
+  )
 
   // Resolves true once everything edited so far is on the server.
-  const flush = React.useCallback(async (): Promise<boolean> => {
-    if (timer.current) {
-      clearTimeout(timer.current)
-      timer.current = null
-    }
-    for (;;) {
-      if (inFlight.current) {
-        if (!(await inFlight.current)) return fail()
-        continue
+  const flush = React.useCallback(
+    async ({ keepalive = false }: { keepalive?: boolean } = {}): Promise<boolean> => {
+      clearTimers()
+      for (;;) {
+        if (inFlight.current) {
+          if (!(await inFlight.current)) return fail()
+          continue
+        }
+        if (savedVersion.current >= version.current) {
+          setSaveState((s) => (s === 'idle' ? s : 'saved'))
+          retried.current = false
+          return true
+        }
+        setSaveState('saving')
+        const outcome = await sendOnce(keepalive)
+        if (outcome === 'network') {
+          // One automatic retry per failure streak; the `online` event also retries.
+          if (!retried.current) {
+            retried.current = true
+            retryTimer.current = setTimeout(() => {
+              retryTimer.current = null
+              void flush()
+            }, RETRY_MS)
+          }
+          return fail()
+        }
+        if (outcome === 'rejected') return fail()
       }
-      if (savedVersion.current >= version.current) {
-        setSaveState((s) => (s === 'idle' ? s : 'saved'))
-        return true
+      function fail() {
+        setSaveState('error')
+        return false
       }
-      setSaveState('saving')
-      if (!(await sendOnce())) return fail()
-    }
-    function fail() {
-      setSaveState('error')
-      return false
-    }
-  }, [sendOnce])
-
-  const hasLocalEdits = () => timer.current !== null || inFlight.current !== null || savedVersion.current < version.current
+    },
+    [clearTimers, sendOnce]
+  )
 
   function setAnswer(id: string, value: Answer | undefined) {
     if (locked) return
@@ -115,6 +193,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
     setAnswers(next)
     setMissing((m) => (m.includes(id) ? m.filter((x) => x !== id) : m))
     version.current++
+    retried.current = false
     setSaveState('saving')
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => {
@@ -126,33 +205,25 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
   // Another device or tab may have edited: reload when this tab comes back, unless
   // our own edit is still on its way. Going hidden saves right away (phones close tabs).
   React.useEffect(() => {
-    async function onVisibility() {
+    function onVisibility() {
       if (document.visibilityState === 'hidden') {
-        if (hasLocalEdits()) void flush()
-        return
-      }
-      if (hasLocalEdits()) return
-      const v = version.current
-      const res = await fetch(api, { cache: 'no-store' }).catch(() => null)
-      const body = res ? ((await res.json().catch(() => null)) as (PlanPage & { status: string }) | null) : null
-      if (!body || version.current !== v || hasLocalEdits()) return
-      if (body.status === 'inactive') return setInactive(true)
-      if (body.status !== 'ok') return
-      const fresh: PlanPage = body
-      const changed =
-        JSON.stringify(fresh.answers) !== JSON.stringify(answersRef.current) ||
-        JSON.stringify(fresh.questions) !== JSON.stringify(plan.questions)
-      setPlan(fresh)
-      setLocked(fresh.locked)
-      if (changed) {
-        answersRef.current = fresh.answers
-        setAnswers(fresh.answers)
-        setRevision((r) => r + 1)
+        if (hasLocalEdits()) void flush({ keepalive: true })
+      } else if (!hasLocalEdits()) {
+        void reloadFromServer()
       }
     }
+    function onOnline() {
+      if (hasLocalEdits()) void flush()
+    }
     document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [api, flush, plan.questions])
+    window.addEventListener('online', onOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [flush, reloadFromServer])
+
+  React.useEffect(() => clearTimers, [clearTimers])
 
   async function sendToDj() {
     const miss = missingRequired(plan.questions, answersRef.current)
@@ -161,7 +232,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
     setSendState('sending')
     if (!(await flush())) return setSendState('error')
     const res = await fetch(`${api}/submit`, { method: 'POST', cache: 'no-store' }).catch(() => null)
-    setSendState(applyStatus(await readStatus(res)) ? 'sent' : 'error')
+    setSendState(handleWriteStatus(await readStatus(res)) === 'ok' ? 'sent' : 'error')
   }
 
   if (inactive) return <InactiveLink />

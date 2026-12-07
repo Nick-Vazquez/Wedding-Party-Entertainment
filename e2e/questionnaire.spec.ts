@@ -256,7 +256,24 @@ test.describe('couple planning page', () => {
     expect(state.answers.about_names).toEqual([{ name: 'Ana', phonetic: '', role: '', partner: '' }])
   })
 
-  test('a second tab shows the edit once it becomes visible', async ({ context, page, seededEvent }) => {
+  test('a save lost to the network is retried once automatically', async ({ page, seededEvent }) => {
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    let failed = false
+    await page.route('**/api/plan/*', (route) => {
+      if (route.request().method() === 'PUT' && !failed) {
+        failed = true
+        return route.abort()
+      }
+      return route.continue()
+    })
+    await page.goto(`/plan/${token}`)
+    await question(page, 'Anything else we should know?').getByRole('textbox').fill('Retry me')
+    await expect(page.getByText("Couldn't save. Check your connection.")).toBeVisible()
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 10_000 })
+    expect((await questionnaireState(seededEvent.eventId)).answers).toEqual({ music_other: 'Retry me' })
+  })
+
+  test('a second tab shows the edit once it becomes visible',async ({ context, page, seededEvent }) => {
     const { token } = await seedQuestionnaire(seededEvent.eventId)
     await page.goto(`/plan/${token}`)
     const other = await context.newPage()
@@ -292,11 +309,31 @@ test.describe('couple planning page', () => {
       await expect(page.getByText(LOCKED, { exact: true })).toBeVisible()
       await expect(anything()).toBeDisabled()
       await expect(page.getByRole('button', { name: 'Send to DJ' })).toHaveCount(0)
+      // The rejected edit is dropped: the form shows what the server has.
+      await expect(anything()).toHaveValue('')
       expect((await questionnaireState(seededEvent.eventId)).answers).toEqual({})
+
+      // Nothing is pending, so hiding doesn't re-send the rejected edit.
+      let puts = 0
+      page.on('request', (r) => {
+        if (r.url().includes('/api/plan/') && r.method() === 'PUT') puts++
+      })
+      await setVisibility(page, 'hidden')
+      await page.waitForTimeout(300)
+      expect(puts).toBe(0)
 
       await page.reload()
       await expect(page.getByText(LOCKED, { exact: true })).toBeVisible()
       await expect(anything()).toBeDisabled()
+
+      // A DJ unlock shows up when the couple comes back to the tab.
+      await q.getByRole('button', { name: 'Unlock questionnaire' }).click()
+      await expect(q.getByRole('button', { name: 'Lock questionnaire', exact: true })).toBeVisible()
+      await setVisibility(page, 'hidden')
+      await setVisibility(page, 'visible')
+      await expect(anything()).toBeEnabled()
+      await expect(page.getByText(LOCKED, { exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Send to DJ' })).toBeVisible()
 
       await q.getByRole('button', { name: 'Regenerate link' }).click()
       await q.getByRole('button', { name: 'Regenerate', exact: true }).click()
@@ -331,6 +368,16 @@ test.describe('couple planning page', () => {
     })
     expect(huge.status()).toBe(413)
     expect(await huge.json()).toEqual({ status: 'invalid' })
+
+    // Under the body cap, every answer within its own limits, but over 64 KB once parsed.
+    const person = { name: '€'.repeat(120), phonetic: '€'.repeat(120), role: '€'.repeat(80), partner: '€'.repeat(120) }
+    const crowd = Array.from({ length: 30 }, () => person)
+    const heavyBody = JSON.stringify({ entrance_people: crowd, toasts_people: crowd })
+    expect(Buffer.byteLength(heavyBody)).toBeGreaterThan(65536)
+    expect(Buffer.byteLength(heavyBody)).toBeLessThan(128 * 1024)
+    const heavy = await page.request.put(api, { data: heavyBody, headers: { 'content-type': 'application/json' } })
+    expect(heavy.status()).toBe(400)
+    expect(await heavy.json()).toEqual({ status: 'invalid' })
 
     // Only parsed answers are stored: unknown keys never reach the row.
     const ok = await page.request.put(api, { data: { music_other: 'hello', injected: { a: 1 } } })
