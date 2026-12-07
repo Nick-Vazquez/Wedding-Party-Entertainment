@@ -273,6 +273,28 @@ test.describe('couple planning page', () => {
     expect((await questionnaireState(seededEvent.eventId)).answers).toEqual({ music_other: 'Retry me' })
   })
 
+  test('a refused save drops the value and shows the error', async ({ page, seededEvent }) => {
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    await page.route('**/api/plan/*', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({ status: 400, json: { status: 'invalid' } })
+        : route.continue()
+    )
+    await page.goto(`/plan/${token}`)
+    const field = question(page, 'Anything else we should know?').getByRole('textbox')
+    await field.fill('Refused')
+    await expect(page.getByText("Couldn't save. Check your connection.")).toBeVisible()
+    await expect(field).toHaveValue('')
+    // Settled: hiding the tab doesn't re-send it.
+    let puts = 0
+    page.on('request', (r) => {
+      if (r.url().includes('/api/plan/') && r.method() === 'PUT') puts++
+    })
+    await setVisibility(page, 'hidden')
+    await page.waitForTimeout(300)
+    expect(puts).toBe(0)
+  })
+
   test('a second tab shows the edit once it becomes visible',async ({ context, page, seededEvent }) => {
     const { token } = await seedQuestionnaire(seededEvent.eventId)
     await page.goto(`/plan/${token}`)

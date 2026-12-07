@@ -58,6 +58,9 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
   const retryTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const retried = React.useRef(false)
   const questionsRef = React.useRef(initial.questions)
+  const mounted = React.useRef(false)
+  // Set when the post-lock reload failed; retried on the next visible/online event.
+  const needsReload = React.useRef(false)
 
   const clearTimers = React.useCallback(() => {
     for (const t of [timer, retryTimer]) {
@@ -65,23 +68,27 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
       t.current = null
     }
   }, [])
-  // Treats everything edited so far as settled, so a rejected edit isn't re-sent and
-  // doesn't block reloads.
-  const markClean = React.useCallback(() => {
-    clearTimers()
-    savedVersion.current = version.current
-  }, [clearTimers])
+  // Treats edits up to `upTo` as settled, so a rejected edit isn't re-sent and doesn't
+  // block reloads.
+  const markClean = React.useCallback((upTo: number) => {
+    savedVersion.current = Math.max(savedVersion.current, upTo)
+  }, [])
   const hasLocalEdits = () =>
     timer.current !== null || inFlight.current !== null || savedVersion.current < version.current
 
   // Replaces local state with the server's, unless the couple edits during the fetch.
-  const reloadFromServer = React.useCallback(async () => {
+  // false when the server couldn't be reached.
+  const reloadFromServer = React.useCallback(async (): Promise<boolean> => {
     const v = version.current
     const res = await fetch(api, { cache: 'no-store' }).catch(() => null)
     const body = res ? ((await res.json().catch(() => null)) as (PlanPage & { status: string }) | null) : null
-    if (!body || version.current !== v || hasLocalEdits()) return
-    if (body.status === 'inactive') return setInactive(true)
-    if (body.status !== 'ok') return
+    if (!mounted.current) return true
+    if (!body || (body.status !== 'ok' && body.status !== 'inactive')) return false
+    if (version.current !== v || hasLocalEdits()) return true
+    if (body.status === 'inactive') {
+      setInactive(true)
+      return true
+    }
     const fresh: PlanPage = body
     const changed =
       JSON.stringify(fresh.answers) !== JSON.stringify(answersRef.current) ||
@@ -94,31 +101,40 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
       setAnswers(fresh.answers)
       setRevision((r) => r + 1)
     }
+    return true
   }, [api])
+
+  const reloadAfterLock = React.useCallback(async () => {
+    needsReload.current = !(await reloadFromServer())
+  }, [reloadFromServer])
 
   // A final refusal (locked / inactive / invalid) settles the bookkeeping so it is never
   // re-sent; anything else (network, 5xx) stays pending for a retry.
+  // `sent` is the version the request carried: an 'invalid' answer only condemns that,
+  // not edits made while it was in flight. Locked/inactive refuse every edit.
   const handleWriteStatus = React.useCallback(
-    (status: unknown): 'ok' | 'rejected' | 'network' => {
+    (status: unknown, sent: number): 'ok' | 'rejected' | 'network' => {
       if (status === 'ok') return 'ok'
-      if (status === 'locked') {
-        markClean()
-        setLocked(true)
-        void reloadFromServer()
-        return 'rejected'
-      }
-      if (status === 'inactive') {
-        markClean()
-        setInactive(true)
-        return 'rejected'
-      }
+      if (status !== 'locked' && status !== 'inactive' && status !== 'invalid') return 'network'
       if (status === 'invalid') {
-        markClean()
-        return 'rejected'
+        markClean(sent)
+      } else {
+        clearTimers()
+        markClean(version.current)
       }
-      return 'network'
+      if (!mounted.current) return 'rejected'
+      if (status === 'inactive') {
+        setInactive(true)
+      } else if (status === 'locked') {
+        setLocked(true)
+        void reloadAfterLock()
+      } else {
+        // Drop the refused value from local state too.
+        void reloadFromServer()
+      }
+      return 'rejected'
     },
-    [markClean, reloadFromServer]
+    [clearTimers, markClean, reloadAfterLock, reloadFromServer]
   )
 
   const sendOnce = React.useCallback(
@@ -137,7 +153,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
         .then(readStatus)
         .then((status) => {
           inFlight.current = null
-          const outcome = handleWriteStatus(status)
+          const outcome = handleWriteStatus(status, v)
           if (outcome === 'ok') savedVersion.current = Math.max(savedVersion.current, v)
           return outcome
         })
@@ -156,6 +172,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
           if (!(await inFlight.current)) return fail()
           continue
         }
+        if (!mounted.current) return false
         if (savedVersion.current >= version.current) {
           setSaveState((s) => (s === 'idle' ? s : 'saved'))
           retried.current = false
@@ -165,7 +182,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
         const outcome = await sendOnce(keepalive)
         if (outcome === 'network') {
           // One automatic retry per failure streak; the `online` event also retries.
-          if (!retried.current) {
+          if (!retried.current && mounted.current) {
             retried.current = true
             retryTimer.current = setTimeout(() => {
               retryTimer.current = null
@@ -177,7 +194,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
         if (outcome === 'rejected') return fail()
       }
       function fail() {
-        setSaveState('error')
+        if (mounted.current) setSaveState('error')
         return false
       }
     },
@@ -208,12 +225,15 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
     function onVisibility() {
       if (document.visibilityState === 'hidden') {
         if (hasLocalEdits()) void flush({ keepalive: true })
+      } else if (needsReload.current) {
+        void reloadAfterLock()
       } else if (!hasLocalEdits()) {
         void reloadFromServer()
       }
     }
     function onOnline() {
       if (hasLocalEdits()) void flush()
+      else if (needsReload.current) void reloadAfterLock()
     }
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('online', onOnline)
@@ -221,18 +241,40 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('online', onOnline)
     }
-  }, [flush, reloadFromServer])
+  }, [flush, reloadAfterLock, reloadFromServer])
 
-  React.useEffect(() => clearTimers, [clearTimers])
+  // Leaving the page (client navigation, unmount) still sends a pending edit, once,
+  // after any save already in flight so it can't land out of order.
+  React.useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      clearTimers()
+      // Reads the latest version on purpose: these refs are counters, not DOM nodes.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      if (savedVersion.current >= version.current) return
+      const body = JSON.stringify(answersRef.current)
+      const send = () =>
+        fetch(api, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          cache: 'no-store',
+          keepalive: new TextEncoder().encode(body).length <= KEEPALIVE_MAX_BYTES,
+        }).catch(() => null)
+      void (inFlight.current ?? Promise.resolve()).then(send)
+    }
+  }, [api, clearTimers])
 
   async function sendToDj() {
     const miss = missingRequired(plan.questions, answersRef.current)
     setMissing(miss)
     if (miss.length > 0) return
     setSendState('sending')
-    if (!(await flush())) return setSendState('error')
+    if (!(await flush())) return mounted.current && setSendState('error')
     const res = await fetch(`${api}/submit`, { method: 'POST', cache: 'no-store' }).catch(() => null)
-    setSendState(handleWriteStatus(await readStatus(res)) === 'ok' ? 'sent' : 'error')
+    const outcome = handleWriteStatus(await readStatus(res), version.current)
+    if (mounted.current) setSendState(outcome === 'ok' ? 'sent' : 'error')
   }
 
   if (inactive) return <InactiveLink />
