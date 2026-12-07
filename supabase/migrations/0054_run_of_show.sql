@@ -4,7 +4,7 @@ create table run_of_show_items (
   event_id uuid not null references events(id) on delete cascade,
   position int not null,
   title text not null check (char_length(title) between 1 and 120),
-  moment_key text,
+  moment_key text check (moment_key ~ '^[a-z0-9_]{1,60}$'),
   planned_minutes int check (planned_minutes between 0 and 2879),
   duration_minutes int check (duration_minutes >= 0),
   pinned boolean not null default false,
@@ -55,7 +55,70 @@ as $$
   where i.id = v.id and i.event_id = p_event_id;
 $$;
 
+-- Delete-all-and-insert in one transaction. Items are snake_case jsonb in array order;
+-- positions are assigned from the array index.
+create or replace function replace_run_of_show(p_event_id uuid, p_items jsonb)
+returns void
+language plpgsql
+set search_path = public
+as $$
+begin
+  delete from run_of_show_items where event_id = p_event_id;
+  insert into run_of_show_items (
+    event_id, position, title, moment_key, planned_minutes, duration_minutes, pinned,
+    song, song_note, people, script, cue, vendors, vendor_notes, dj_notes
+  )
+  select
+    p_event_id, (t.ord - 1)::int, v.title, v.moment_key, v.planned_minutes, v.duration_minutes,
+    coalesce(v.pinned, false), v.song, v.song_note, coalesce(v.people, '[]'::jsonb), v.script, v.cue,
+    coalesce(array(select jsonb_array_elements_text(v.vendors)), '{}'), v.vendor_notes, v.dj_notes
+  from jsonb_array_elements(p_items) with ordinality as t(item, ord),
+    jsonb_to_record(t.item) as v(
+      title text, moment_key text, planned_minutes int, duration_minutes int, pinned boolean,
+      song jsonb, song_note text, people jsonb, script text, cue text, vendors jsonb,
+      vendor_notes text, dj_notes text
+    );
+end;
+$$;
+
+-- Inserts one item after p_after_position (at 0 when null), shifting later positions up by one.
+-- The deferred unique constraint tolerates the transient collisions.
+create or replace function insert_run_of_show_item(p_event_id uuid, p_after_position int, p_item jsonb)
+returns uuid
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_pos int := coalesce(p_after_position + 1, 0);
+  v_id uuid;
+begin
+  update run_of_show_items set position = position + 1
+  where event_id = p_event_id and position >= v_pos;
+
+  insert into run_of_show_items (
+    event_id, position, title, moment_key, planned_minutes, duration_minutes, pinned,
+    song, song_note, people, script, cue, vendors, vendor_notes, dj_notes
+  )
+  select
+    p_event_id, v_pos, v.title, v.moment_key, v.planned_minutes, v.duration_minutes,
+    coalesce(v.pinned, false), v.song, v.song_note, coalesce(v.people, '[]'::jsonb), v.script, v.cue,
+    coalesce(array(select jsonb_array_elements_text(v.vendors)), '{}'), v.vendor_notes, v.dj_notes
+  from jsonb_to_record(p_item) as v(
+    title text, moment_key text, planned_minutes int, duration_minutes int, pinned boolean,
+    song jsonb, song_note text, people jsonb, script text, cue text, vendors jsonb,
+    vendor_notes text, dj_notes text
+  )
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+revoke execute on function reorder_run_of_show(uuid, uuid[]) from public;
+revoke execute on function replace_run_of_show(uuid, jsonb) from public;
+revoke execute on function insert_run_of_show_item(uuid, int, jsonb) from public;
 grant execute on function reorder_run_of_show(uuid, uuid[]) to authenticated;
+grant execute on function replace_run_of_show(uuid, jsonb) to authenticated;
+grant execute on function insert_run_of_show_item(uuid, int, jsonb) to authenticated;
 
 alter table events
   add column planning jsonb not null default '{}'

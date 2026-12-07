@@ -83,3 +83,10 @@ export function formatCountdown(ms: number): string {
   const minutes = Math.floor(total / 60) % 60
   return `${days ? `${days}d ` : ''}${hours}h ${minutes}m ${total % 60}s`
 }
+
+// Minutes after midnight of the event local start, or null when the event has no start.
+export function localStartMinutes(startsAt: string | null, timeZone: string | null): number | null {
+  if (!startsAt || !timeZone || !isValidTimeZone(timeZone)) return null
+  const [h, m] = utcToZoned(startsAt, timeZone).time.split(':').map(Number)
+  return h * 60 + m
+}
