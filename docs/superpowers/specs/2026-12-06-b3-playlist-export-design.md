@@ -1,0 +1,87 @@
+# B3: Playlist export
+
+Source: [Guest Experience & Branding Backlog](https://claude.ai/artifact/EHvSFwJhDBmj9ZcQoWMpS9), B3.
+Depends on: [Epic B foundation](2026-12-06-epic-b-foundation-design.md), [B1](2026-12-06-b1-run-of-show-design.md), [B2](2026-12-06-b2-client-questionnaire-design.md).
+
+## Intent
+
+The event's songs already live in the run of show (B1) and the song lists (foundation, filled partly through B2). Instead of a separate playlist builder, B3 exports them, so the DJ can prep crates in Serato, rekordbox or VirtualDJ, or get a streaming playlist. None of those DJ apps has a public API to push crates into, so CSV and a printable list are the main path.
+
+## Goals
+
+- One click produces a CSV in run-of-show order that opens cleanly in a spreadsheet.
+- A printable song list for crate prep.
+- A Spotify playlist for DJs who connect their own account.
+
+## Non-goals (not in v1)
+
+- Two-way sync with Spotify.
+- Matching tracks against the DJ's local library.
+- Pushing crates into DJ software.
+- Exporting to the C1 provider (added when C1 lands, if that provider has playlists).
+
+## Anti-goals
+
+- An export that silently drops songs. Anything that can't be exported is listed.
+
+## Approaches
+
+1. **Read-only export from existing data, behind a `PlaylistExporter` interface (picked).** No new storage; the vendor stays out of UI and routes.
+2. **A standalone playlist builder.** Duplicates B1 and B2 (parked in the backlog).
+
+## Scope
+
+### What gets exported, in order
+
+1. Run-of-show moments that have a song, in item order: moment title, planned time, song, song note.
+2. Must-play, in list order.
+3. Approved pre-event guest requests (`song_requests` with `pre_event = true` and status `accepted` or `played`), most-voted first.
+4. Do-not-play, as its own section. It goes in the CSV and the printable list, never in a playlist.
+
+Songs that appear twice are de-duplicated with `sameSong`, keeping the first (highest) section.
+
+A pure function in `lib/domain/songExport.ts` assembles this list. Vitest-covered.
+
+### CSV
+
+- Route handler `/api/dj/[eventId]/export/songs.csv`, owning DJ only, `Content-Disposition: attachment`, file name from the event name.
+- Columns: `section`, `order`, `moment`, `planned_time`, `title`, `artist`, `isrc`, `note`, `source`.
+- UTF-8 with BOM, so Excel shows accents correctly. RFC 4180 quoting.
+- Cells starting with `=`, `+`, `-` or `@` are prefixed with `'` to stop formula injection. Titles and notes come from guests and couples.
+
+### Printable list
+
+- `/dj/[eventId]/export/print`, print CSS, the same sections, with checkboxes for crate prep.
+- An empty event renders a page saying so.
+
+### Spotify playlist
+
+- Interface `PlaylistExporter` in `lib/domain`: `createPlaylist(name, songs): Promise<{ url, exported, skipped }>`. A Spotify implementation sits in `lib/spotify`.
+- Needs the `playlist-modify-private` scope. The current scopes are `user-read-playback-state user-modify-playback-state`, so the scope is added to the authorize URL.
+- `dj_spotify_tokens` stores no granted scopes today. Migration: add `scope text null`, filled from the token response's `scope` on connect and refresh. A null scope or one without `playlist-modify-private` shows "Reconnect Spotify to export playlists." A 403 from Spotify at export time shows the same message.
+- It creates a new private playlist on each export ("<event name> — Run of show"). It never edits an earlier one.
+- It includes songs with a Spotify `providerTrackId`. Free-text songs are reported as skipped, by name, on the result screen.
+- Each connected DJ counts against Spotify's 5-user development-mode cap. The button notes it.
+
+### Export tab
+
+Replaces the "coming soon" stub at `/dj/[eventId]/(tabs)/export` with three actions: "Download CSV", "Printable list" and "Create Spotify playlist" (or "Connect Spotify"). It shows the counts for each section.
+
+## Testing
+
+- Vitest: list assembly (order, de-duplication, do-not-play kept out of playlists), CSV escaping and the formula-injection prefix, Spotify exporter with a fetch stub (skipped songs, scope error).
+- Playwright: download the CSV and check its header and order; open the printable list.
+
+## Done when
+
+One click produces a playlist in run-of-show order, and the CSV opens cleanly in a spreadsheet.
+
+## Calls made while writing (check these)
+
+- Accepted and played pre-event requests are included, so a re-export after the night keeps them. Pending ones aren't approved yet.
+- Free-text songs are skipped, not searched by title, in the Spotify export. A title search can pick the wrong recording.
+- Each export makes a new playlist. Updating one in place is close to the two-way sync that's out of scope.
+
+## Left to the builder
+
+The Export tab layout and the result screen (design tokens only), and the CSV file name format.
