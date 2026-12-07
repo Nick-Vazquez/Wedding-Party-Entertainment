@@ -25,5 +25,7 @@ export async function turnOffLink(eventId: string): Promise<void> {
 }
 
 export async function setLock(eventId: string, locked: boolean): Promise<void> {
+  // Server actions take client-controlled values; don't trust the TypeScript signature.
+  if (typeof locked !== 'boolean') throw new Error('Invalid input')
   await setLocked(await authed(eventId), eventId, locked)
 }

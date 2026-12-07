@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { arrayMove } from '@dnd-kit/sortable'
 import type { Question } from '@/lib/domain/questionnaire'
 import { PlanLinkControls } from './PlanLinkControls'
 import { TYPE_LABELS, type MomentOption } from './QuestionEditor'
@@ -17,7 +18,7 @@ type Props = {
   initialTitle: string
   initialIntro: string
   initialQuestions: Question[]
-  hasAnswers: boolean
+  answeredIds: string[]
   templates: TemplateOption[]
   moments: MomentOption[]
   linkActive: boolean
@@ -86,11 +87,23 @@ export function QuestionnaireSection(props: Props) {
   const [notice, setNotice] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState(0)
   const [saved, setSaved] = React.useState(false)
+  const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null)
+  const hasAnswers = props.answeredIds.length > 0
+  const titleBlank = title.trim() === ''
 
   // Latest values live in a ref so a queued save always sends the newest state, never a stale closure.
   const latest = React.useRef({ title, intro, questions })
   const queue = React.useRef<Promise<unknown>>(Promise.resolve())
+  // What the server last accepted, so a blur without a real change doesn't write.
+  const lastSaved = React.useRef({ title: props.initialTitle, intro: props.initialIntro })
   const base = `/api/dj/${eventId}/questionnaire`
+
+  // Every write (saves, template apply, save-as-template) runs through one chain, in call order.
+  function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = queue.current.then(fn)
+    queue.current = run.catch(() => undefined)
+    return run
+  }
 
   function update(next: Partial<typeof latest.current>) {
     latest.current = { ...latest.current, ...next }
@@ -99,24 +112,31 @@ export function QuestionnaireSection(props: Props) {
     if (next.questions !== undefined) setQuestions(next.questions)
   }
 
-  // Saves are serialized and each sends the whole current state, so the last write is always the newest.
+  // Each save sends the whole current state, so the last write is always the newest.
+  // A blank title is never sent (it shows inline instead); the rest still saves.
   function save() {
     setPending((n) => n + 1)
     setSaved(false)
-    const run = queue.current.then(async () => {
+    void enqueue(async () => {
       const s = latest.current
-      const res = await send('PATCH', base, { title: s.title, intro: s.intro, questions: forSave(s.questions) })
-      setError(
-        res.ok
-          ? null
-          : res.status === 400
-            ? 'Not saved. Give the title and every question some text.'
-            : 'Could not save the change.'
-      )
-      if (res.ok) setSaved(true)
-    })
-    queue.current = run.catch(() => undefined)
-    void run.finally(() => setPending((n) => n - 1))
+      const titleOk = s.title.trim() !== ''
+      const res = await send('PATCH', base, {
+        ...(titleOk && { title: s.title }),
+        intro: s.intro,
+        questions: forSave(s.questions),
+      })
+      setError(res.ok ? null : res.status === 400 ? 'Not saved. Give every question some text.' : 'Could not save the change.')
+      if (res.ok) {
+        setSaved(true)
+        lastSaved.current = { title: titleOk ? s.title : lastSaved.current.title, intro: s.intro }
+      }
+    }).finally(() => setPending((n) => n - 1))
+  }
+
+  function saveHeader() {
+    const s = latest.current
+    if (s.title === lastSaved.current.title && s.intro === lastSaved.current.intro) return
+    save()
   }
 
   function changeQuestion(id: string, next: Question, saveNow: boolean) {
@@ -141,7 +161,22 @@ export function QuestionnaireSection(props: Props) {
     save()
   }
 
+  function reorder(activeId: string, overId: string) {
+    const list = latest.current.questions
+    const from = list.findIndex((q) => q.id === activeId)
+    const to = list.findIndex((q) => q.id === overId)
+    if (from === -1 || to === -1) return
+    update({ questions: arrayMove(list, from, to) })
+    save()
+  }
+
+  function requestRemove(id: string) {
+    if (props.answeredIds.includes(id)) setConfirmDelete(id)
+    else remove(id)
+  }
+
   function remove(id: string) {
+    setConfirmDelete(null)
     update({ questions: latest.current.questions.filter((q) => q.id !== id) })
     setExpandedId((cur) => (cur === id ? null : cur))
     save()
@@ -151,16 +186,16 @@ export function QuestionnaireSection(props: Props) {
     setError(null)
     setNotice(null)
     setPanel(null)
-    await queue.current
-    const res = await send('PUT', base, replace ? { template, replace: true } : { template })
-    if (!res.ok) return setError('Could not apply the template.')
-    setConfirmTemplate(null)
-    update({
-      title: res.data!.title as string,
-      intro: res.data!.intro as string,
-      questions: res.data!.questions as Question[],
-    })
-    setExpandedId(null)
+    setPending((n) => n + 1)
+    await enqueue(async () => {
+      const res = await send('PUT', base, replace ? { template, replace: true } : { template })
+      if (!res.ok) return setError('Could not apply the template.')
+      setConfirmTemplate(null)
+      const next = { title: res.data!.title as string, intro: res.data!.intro as string }
+      lastSaved.current = next
+      update({ ...next, questions: res.data!.questions as Question[] })
+      setExpandedId(null)
+    }).finally(() => setPending((n) => n - 1))
   }
 
   function chooseTemplate(id: string) {
@@ -172,12 +207,13 @@ export function QuestionnaireSection(props: Props) {
     const name = templateName.trim()
     if (!name) return
     setError(null)
-    await queue.current
-    const res = await send('POST', `${base}/template`, { name })
-    if (!res.ok) return setError('Could not save the template.')
-    setPanel(null)
-    setTemplateName('')
-    setNotice(`Saved template "${name}".`)
+    await enqueue(async () => {
+      const res = await send('POST', `${base}/template`, { name })
+      if (!res.ok) return setError('Could not save the template.')
+      setPanel(null)
+      setTemplateName('')
+      setNotice(`Saved template "${name}".`)
+    })
   }
 
   const templateButtons = (
@@ -221,9 +257,9 @@ export function QuestionnaireSection(props: Props) {
         {confirmTemplate && (
           <div role="alert" className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
             <span>Replace the questionnaire?</span>
-            {props.hasAnswers && (
+            {hasAnswers && (
               <span className="text-destructive">
-                The couple has already answered. Their answers to any removed questions will be dropped.
+                All of the couple&apos;s current answers will be removed.
               </span>
             )}
             <div className="flex gap-2">
@@ -237,6 +273,18 @@ export function QuestionnaireSection(props: Props) {
           </div>
         )}
 
+        {confirmDelete && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+            <span>This removes the couple&apos;s answer too.</span>
+            <Button type="button" variant="destructive" size="sm" onClick={() => remove(confirmDelete)}>
+              Delete question
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+          </div>
+        )}
+
         {questions.length === 0 && (
           <section aria-label="Start a questionnaire" className="flex flex-col gap-3">
             <h3 className="text-sm font-medium">Start from a template</h3>
@@ -246,7 +294,14 @@ export function QuestionnaireSection(props: Props) {
 
         <Label className="flex flex-col items-start gap-1">
           Title
-          <Input value={title} maxLength={120} onChange={(e) => update({ title: e.target.value })} onBlur={save} />
+          <Input
+            value={title}
+            maxLength={120}
+            aria-invalid={titleBlank}
+            onChange={(e) => update({ title: e.target.value })}
+            onBlur={saveHeader}
+          />
+          {titleBlank && <span className="text-xs text-destructive">A title is required.</span>}
         </Label>
         <Label className="flex flex-col items-start gap-1">
           Intro
@@ -256,7 +311,7 @@ export function QuestionnaireSection(props: Props) {
             rows={3}
             className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm"
             onChange={(e) => update({ intro: e.target.value })}
-            onBlur={save}
+            onBlur={saveHeader}
           />
         </Label>
 
@@ -268,7 +323,8 @@ export function QuestionnaireSection(props: Props) {
           onChange={changeQuestion}
           onBlur={save}
           onMove={move}
-          onDelete={remove}
+          onReorder={reorder}
+          onDelete={requestRemove}
         />
 
         <div className="flex flex-wrap items-center gap-2">

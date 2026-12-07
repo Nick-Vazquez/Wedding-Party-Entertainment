@@ -21,11 +21,13 @@ export function PlanLinkControls(props: Props) {
   const [linkActive, setLinkActive] = React.useState(props.linkActive)
   const [createdAt, setCreatedAt] = React.useState(props.tokenCreatedAt)
   const [locked, setLocked] = React.useState(props.locked)
-  const [exists, setExists] = React.useState(props.exists)
+  const [createdHere, setCreatedHere] = React.useState(false)
+  // The row exists once the parent says so (e.g. questions added) or a link was made here.
+  const exists = props.exists || createdHere
   // Held in memory only: the server keeps just a hash, so a reload loses it for good.
   const [url, setUrl] = React.useState<string | null>(null)
   const [confirmRegenerate, setConfirmRegenerate] = React.useState(false)
-  const [copied, setCopied] = React.useState(false)
+  const [copied, setCopied] = React.useState<false | 'ok' | 'failed'>(false)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
@@ -47,7 +49,7 @@ export function PlanLinkControls(props: Props) {
       setUrl(res.url)
       setCopied(false)
       setLinkActive(true)
-      setExists(true)
+      setCreatedHere(true)
       setCreatedAt(new Date().toISOString())
       setConfirmRegenerate(false)
     }, 'Could not create the link.')
@@ -94,12 +96,17 @@ export function PlanLinkControls(props: Props) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => {})}
+                  onClick={() => navigator.clipboard.writeText(url).then(() => setCopied('ok'), () => setCopied('failed'))}
                 >
                   Copy link
                 </Button>
-                {copied && <span role="status" className="text-xs text-muted-foreground">Copied</span>}
+                {copied === 'ok' && <span role="status" className="text-xs text-muted-foreground">Copied</span>}
               </div>
+              {copied === 'failed' && (
+                <p role="alert" className="text-xs text-destructive">
+                  Couldn&apos;t copy — select the link and copy it manually.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">Copy it now. For security this link is shown only once.</p>
             </>
           ) : (

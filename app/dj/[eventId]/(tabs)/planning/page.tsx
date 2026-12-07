@@ -55,7 +55,7 @@ export default async function PlanningPage({ params }: { params: Promise<{ event
         initialTitle={questionnaire?.title ?? 'Plan your music'}
         initialIntro={questionnaire?.intro ?? ''}
         initialQuestions={questionnaire?.questions ?? []}
-        hasAnswers={Object.keys(questionnaire?.answers ?? {}).length > 0}
+        answeredIds={Object.keys(questionnaire?.answers ?? {})}
         templates={questionnaireTemplates}
         moments={moments}
         linkActive={questionnaire?.linkActive ?? false}

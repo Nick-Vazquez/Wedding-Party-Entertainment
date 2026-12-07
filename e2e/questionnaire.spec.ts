@@ -1,5 +1,76 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
+import { seedEvent, teardownEvent } from './helpers/seed'
 import { loginAsDj } from './helpers/djLogin'
+
+// dnd-kit KeyboardSensor; same gating as e2e/run-of-show.spec.ts.
+async function keyboardMoveUp(page: Page, title: string, above: string) {
+  const row = (t: string) => page.getByRole('list', { name: 'Questions' }).locator(':scope > li').filter({ hasText: t }).first()
+  const handle = row(title).getByRole('button', { name: `Reorder ${title}` })
+  await handle.focus()
+  await page.keyboard.press('Space')
+  await expect(handle).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
+  await page.keyboard.press('ArrowUp')
+  await expect(row(above)).toHaveAttribute('style', /translate3d\(0px, [1-9][\d.]*px/)
+  await page.keyboard.press('Space')
+  await expect(handle).not.toHaveAttribute('aria-pressed', 'true')
+}
+
+test('DJ questionnaire: drag reorder by keyboard persists; blank title is inline', async ({ page, seededEvent }) => {
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  const q = page.getByRole('region', { name: 'Questionnaire' })
+  const items = q.getByRole('list', { name: 'Questions' }).locator(':scope > li')
+  await q.getByRole('button', { name: 'Standard wedding' }).click()
+  await expect(items).toHaveCount(18)
+
+  const saved = page.waitForResponse((r) => r.url().endsWith('/questionnaire') && r.request().method() === 'PATCH')
+  await keyboardMoveUp(page, 'Songs to never play', 'Songs we must hear')
+  expect((await saved).ok()).toBe(true)
+  await expect(items.nth(14)).toContainText('Songs to never play')
+  await page.reload()
+  const q2 = page.getByRole('region', { name: 'Questionnaire' })
+  const after = q2.getByRole('list', { name: 'Questions' }).locator(':scope > li')
+  await expect(after.nth(14)).toContainText('Songs to never play')
+  await expect(after.nth(15)).toContainText('Songs we must hear')
+
+  // A blank title shows inline validation, not a request error.
+  await q2.getByLabel('Title').fill('')
+  await q2.getByLabel('Title').blur()
+  await expect(page.getByText('A title is required.')).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toHaveCount(0)
+})
+
+test('questionnaire API: validation, no-replace conflict, and cross-DJ isolation', async ({ page, browser, seededEvent }) => {
+  await loginAsDj(page, seededEvent.djEmail)
+  const url = `/api/dj/${seededEvent.eventId}/questionnaire`
+  const put = (data: unknown) => page.request.put(url, { data })
+
+  expect((await put({ template: 'standard' })).status()).toBe(200)
+  expect((await page.request.patch(url, { data: { questions: [{ id: 'x', type: 'nope', label: 'Bad' }] } })).status()).toBe(400)
+  expect((await page.request.patch(url, { data: { title: '' } })).status()).toBe(400)
+  const conflict = await put({ template: 'standard' })
+  expect(conflict.status()).toBe(409)
+  expect(await conflict.json()).toEqual({ error: 'HAS_QUESTIONS' })
+
+  const other = await seedEvent({ tableCount: 1 })
+  const ctx = await browser.newContext()
+  try {
+    const page2 = await ctx.newPage()
+    await loginAsDj(page2, other.djEmail)
+    expect((await page2.request.patch(url, { data: { title: 'Hijacked' } })).status()).toBe(404)
+    expect((await page2.request.put(url, { data: { template: 'standard', replace: true } })).status()).toBe(404)
+    expect((await page2.request.post(`${url}/template`, { data: { name: 'x' } })).status()).toBe(404)
+  } finally {
+    await ctx.close()
+    await teardownEvent(other)
+  }
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  const q = page.getByRole('region', { name: 'Questionnaire' })
+  await expect(q.getByLabel('Title')).toHaveValue('Plan your music')
+  await expect(q.getByRole('list', { name: 'Questions' }).locator(':scope > li')).toHaveCount(18)
+})
 
 test('DJ questionnaire: template, edit, reorder, link shown once, regenerate confirm', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
