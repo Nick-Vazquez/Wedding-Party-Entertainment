@@ -33,7 +33,7 @@ test('run of show editor: template, times, shift, people, reorder, moments, dupl
   await loginAsDj(page, seededEvent.djEmail)
   await page.goto(`/dj/${seededEvent.eventId}/planning`)
 
-  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await page.getByRole('region', { name: 'Start a run of show' }).getByRole('button', { name: 'Standard wedding' }).click()
   await expect(rows(page)).toHaveCount(13)
   await expect(row(page, 'Cocktail hour')).toContainText('5:00 PM')
   await expect(row(page, 'Grand entrance')).toContainText('6:00 PM')
@@ -77,7 +77,7 @@ test('run of show editor: template, times, shift, people, reorder, moments, dupl
 
   // Applying again asks before replacing.
   await page.getByRole('button', { name: 'Apply template' }).click()
-  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await page.getByRole('button', { name: 'Standard wedding' }).first().click()
   await expect(page.getByText('Replace the current run of show?')).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(rows(page)).toHaveCount(13)
@@ -108,7 +108,7 @@ test('run of show editor: template, times, shift, people, reorder, moments, dupl
 test('run of show: add below lands directly under the row; quick vendor toggles both persist', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
   await page.goto(`/dj/${seededEvent.eventId}/planning`)
-  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await page.getByRole('region', { name: 'Start a run of show' }).getByRole('button', { name: 'Standard wedding' }).click()
   await expect(rows(page)).toHaveCount(13)
 
   await row(page, 'Cocktail hour').getByRole('button', { name: 'Edit Cocktail hour' }).click()
@@ -144,7 +144,7 @@ test('run of show: an event without a start time gets TBD times', async ({ page,
   await loginAsDj(page, seededEvent.djEmail)
   await page.goto(`/dj/${seededEvent.eventId}/planning`)
   await expect(page.getByRole('button', { name: 'Start blank' })).toBeVisible()
-  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await page.getByRole('region', { name: 'Start a run of show' }).getByRole('button', { name: 'Standard wedding' }).click()
   await expect(rows(page)).toHaveCount(13)
   await expect(row(page, 'Grand entrance')).toContainText('TBD')
 })
