@@ -144,6 +144,8 @@ test('a private recap shows a thank-you card and needs its URL and password', as
   await expect(page.getByText('The recap will be here after the event.')).toBeVisible()
   await endEvent(dj, eventId)
   await expect(page.getByLabel('Password')).toBeVisible()
+  // The phase refresh leaves the first load's streamed meta tags beside the new ones.
+  await page.reload()
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /card=names/)
   expect(await (await page.request.get(path)).text()).not.toContain(title)
