@@ -17,16 +17,17 @@ export function normalizeSongText(s: string): string {
   t = strip(t, FEAT_TAIL)
   for (let prev = ''; prev !== t; ) {
     prev = t
-    t = strip(t, TRAILING_GROUP)
+    t = strip(strip(t, TRAILING_GROUP), DASH_SUFFIX)
   }
-  t = strip(t, DASH_SUFFIX)
   return t.replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
 }
 
 export function sameSong(a: SongRef, b: SongRef): boolean {
   if (a.isrc && b.isrc) return a.isrc.toUpperCase() === b.isrc.toUpperCase()
-  if (a.provider && a.providerTrackId && b.provider && b.providerTrackId) {
-    return a.provider === b.provider && a.providerTrackId === b.providerTrackId
+  if (
+    a.provider && a.providerTrackId && a.provider === b.provider && b.providerTrackId
+  ) {
+    return a.providerTrackId === b.providerTrackId
   }
   return (
     normalizeSongText(a.title) === normalizeSongText(b.title) &&
