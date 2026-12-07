@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PeopleEditor } from '@/components/PeopleEditor'
 import { SongPicker } from '@/components/SongPicker'
+import type { TemplateItem } from '@/lib/domain/runOfShowTemplates'
 import { parsePlannedTime, VENDORS, type RunOfShowItem, type Vendor } from '@/lib/domain/runOfShow'
 
 export type ItemPatch = Partial<Omit<RunOfShowItem, 'id' | 'position' | 'updatedAt' | 'momentKey'>>
@@ -74,17 +75,32 @@ type Props = {
   after: number | null
   onPatch: (patch: ItemPatch) => Promise<boolean>
   onShift: (deltaMinutes: number) => Promise<void>
+  moments: TemplateItem[]
+  onAddBelow: (moment: TemplateItem | null) => void
   onDuplicate: () => void
   onDelete: () => void
 }
 
-export function RunOfShowItemEditor({ item, after, onPatch, onShift, onDuplicate, onDelete }: Props) {
+export function RunOfShowItemEditor({ item, after, onPatch, onShift, moments, onAddBelow, onDuplicate, onDelete }: Props) {
   const [time, setTime] = React.useState(toTimeInput(item.plannedMinutes))
   const [shiftAfter, setShiftAfter] = React.useState(true)
+  const [addBelowOpen, setAddBelowOpen] = React.useState(false)
   const timeDirty = time !== toTimeInput(item.plannedMinutes)
 
+  // One edit = one PATCH + one shift, even when Enter and blur both fire.
+  const committing = React.useRef(false)
+
   async function commitTime() {
-    if (!timeDirty) return
+    if (!timeDirty || committing.current) return
+    committing.current = true
+    try {
+      await applyTime()
+    } finally {
+      committing.current = false
+    }
+  }
+
+  async function applyTime() {
     const next = time === '' ? null : parsePlannedTime(time, after)
     if (time !== '' && next === null) return setTime(toTimeInput(item.plannedMinutes))
     const previous = item.plannedMinutes
@@ -118,10 +134,21 @@ export function RunOfShowItemEditor({ item, after, onPatch, onShift, onDuplicate
             />
           </div>
           {timeDirty && (
-            <label className="flex items-center gap-2 pb-1.5 text-sm">
-              <input type="checkbox" checked={shiftAfter} onChange={(e) => setShiftAfter(e.target.checked)} />
-              Shift the items after this
-            </label>
+            <>
+              {/* mousedown is prevented so clicking the toggle never blurs (and commits) the time field. */}
+              <label className="flex items-center gap-2 pb-1.5 text-sm" onMouseDown={(e) => e.preventDefault()}>
+                <input type="checkbox" checked={shiftAfter} onChange={(e) => setShiftAfter(e.target.checked)} />
+                Shift the items after this
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void commitTime()}
+              >
+                Apply time
+              </Button>
+            </>
           )}
         </div>
         <div className="flex flex-col gap-1">
@@ -171,7 +198,7 @@ export function RunOfShowItemEditor({ item, after, onPatch, onShift, onDuplicate
 
       <section aria-label="Announced people" className="flex flex-col gap-2">
         <h4 className="text-sm font-medium">Announced people</h4>
-        <PeopleEditor people={item.people} onChange={(people) => void onPatch({ people: people.map(withAllFields) })} />
+        <PeopleEditor people={item.people} onChange={(people) => onPatch({ people: people.map(withAllFields) })} />
       </section>
 
       <TextField label="Script" value={item.script ?? ''} maxLength={4000} multiline onCommit={(script) => onPatch({ script })} />
@@ -208,7 +235,26 @@ export function RunOfShowItemEditor({ item, after, onPatch, onShift, onDuplicate
         onCommit={(djNotes) => onPatch({ djNotes })}
       />
 
+      {addBelowOpen && (
+        <ul aria-label="Add below" className="flex flex-wrap gap-2">
+          {moments.map((m) => (
+            <li key={m.momentKey}>
+              <Button type="button" variant="secondary" size="sm" onClick={() => onAddBelow(m)}>
+                {m.title}
+              </Button>
+            </li>
+          ))}
+          <li>
+            <Button type="button" variant="secondary" size="sm" onClick={() => onAddBelow(null)}>
+              Custom moment
+            </Button>
+          </li>
+        </ul>
+      )}
       <div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => setAddBelowOpen((o) => !o)}>
+          Add below
+        </Button>
         <Button type="button" variant="outline" size="sm" onClick={onDuplicate}>
           Duplicate
         </Button>

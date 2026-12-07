@@ -12,7 +12,7 @@ const MAX_LENGTH: Record<PersonField, number> = { phonetic: 120, role: 80, partn
 
 type Props = {
   people: Person[]
-  onChange: (people: Person[]) => void
+  onChange: (people: Person[]) => Promise<boolean>
   fields?: PersonField[]
   max?: number
 }
@@ -40,7 +40,9 @@ export function PeopleEditor({ people, onChange, fields = ALL_FIELDS, max = 30 }
     const key = JSON.stringify(out)
     if (key === lastEmitted.current) return
     lastEmitted.current = key
-    onChange(out)
+    void onChange(out).then((ok) => {
+      if (!ok) lastEmitted.current = "" // resend on the next blur
+    })
   }
 
   function update(i: number, patch: Partial<Person>) {

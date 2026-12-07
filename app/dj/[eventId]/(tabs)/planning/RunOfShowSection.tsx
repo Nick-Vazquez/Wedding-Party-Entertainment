@@ -18,7 +18,7 @@ import { formatAutosaveStatus } from '@/lib/domain/autosaveStatus'
 import type { Planning } from '@/lib/domain/planning'
 import { findConflicts, type Conflict, type RunOfShowItem } from '@/lib/domain/runOfShow'
 import { INSERTABLE_MOMENTS } from '@/lib/domain/runOfShowTemplates'
-import { PlanningHeaderForm } from './PlanningHeaderForm'
+import { PlanningHeaderForm, type PlanningEdit } from './PlanningHeaderForm'
 import type { ItemPatch } from './RunOfShowItemEditor'
 import { RunOfShowRow } from './RunOfShowRow'
 
@@ -115,14 +115,22 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)))
   }
 
+  // Writes are serialized per key so a slower earlier response can't land after a newer one.
+  const queues = React.useRef(new Map<string, Promise<unknown>>())
+  const latest = React.useRef(new Map<string, number>())
+  function enqueue<T>(key: string, fn: (isNewest: () => boolean) => Promise<T>): Promise<T> {
+    const n = (latest.current.get(key) ?? 0) + 1
+    latest.current.set(key, n)
+    const run = (queues.current.get(key) ?? Promise.resolve()).then(() => fn(() => latest.current.get(key) === n))
+    queues.current.set(key, run.catch(() => undefined))
+    return run
+  }
+
   async function patchItem(id: string, patch: ItemPatch): Promise<boolean> {
     setError(null)
-    const res = await tracked('PATCH', `${base}/run-of-show/${id}`, patch)
-    if (!res.ok) {
-      setError('Could not save the change.')
-      return false
-    }
-    replaceItem(res.data!.item as RunOfShowItem)
+    const before = items.find((i) => i.id === id)
+    // Optimistic, so the next edit builds on this one.
+    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)))
     if ('plannedMinutes' in patch) {
       setClamped((prev) => {
         const next = new Set(prev)
@@ -130,7 +138,19 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
         return next
       })
     }
-    return true
+    return enqueue(`item:${id}`, async (isNewest) => {
+      const res = await tracked('PATCH', `${base}/run-of-show/${id}`, patch)
+      if (!res.ok) {
+        setError('Could not save the change.')
+        if (before) {
+          const revert = Object.fromEntries(Object.keys(patch).map((k) => [k, before[k as keyof RunOfShowItem]]))
+          setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...revert } : i)))
+        }
+        return false
+      }
+      if (isNewest()) replaceItem(res.data!.item as RunOfShowItem)
+      return true
+    })
   }
 
   async function shiftAfter(itemId: string, deltaMinutes: number) {
@@ -168,10 +188,11 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     return item
   }
 
-  async function addMoment(moment: (typeof INSERTABLE_MOMENTS)[number] | null) {
+  async function addMoment(moment: (typeof INSERTABLE_MOMENTS)[number] | null, afterPosition?: number) {
     setPanel(null)
-    const item = await createItem(
-      moment
+    const item = await createItem({
+      ...(afterPosition !== undefined && { afterPosition }),
+      ...(moment
         ? {
             title: moment.title,
             momentKey: moment.momentKey,
@@ -179,8 +200,8 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
             pinned: moment.pinned,
             vendors: moment.vendors,
           }
-        : { title: 'New moment' }
-    )
+        : { title: 'New moment' }),
+    })
     if (item) setExpandedId(item.id)
   }
 
@@ -223,15 +244,26 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     setNotice(`Saved template "${name}".`)
   }
 
-  async function savePlanning(patch: Partial<Planning>): Promise<boolean> {
+  const planningRef = React.useRef(initialPlanning)
+
+  async function savePlanning(edit: PlanningEdit): Promise<boolean> {
     setError(null)
-    const res = await tracked('PATCH', `${base}/planning`, patch)
-    if (!res.ok) {
-      setError('Could not save the event details.')
-      return false
+    // Each request is built from the latest local state, never from a server response.
+    const next: Planning = {
+      venueAndContacts: edit.venueAndContacts ?? planningRef.current.venueAndContacts,
+      hardStop: edit.hardStop !== undefined ? edit.hardStop : planningRef.current.hardStop,
+      couple: {
+        people: edit.couplePeople ?? planningRef.current.couple.people,
+        introduction: edit.introduction ?? planningRef.current.couple.introduction,
+      },
     }
-    setPlanning(res.data!.planning as Planning)
-    return true
+    planningRef.current = next
+    setPlanning(next)
+    return enqueue('planning', async () => {
+      const res = await tracked('PATCH', `${base}/planning`, next)
+      if (!res.ok) setError('Could not save the event details.')
+      return res.ok
+    })
   }
 
   async function handleDragEnd({ active, over }: DragEndEvent) {
@@ -382,6 +414,8 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
                         onToggle={() => setExpandedId(expandedId === item.id ? null : item.id)}
                         onPatch={(patch) => patchItem(item.id, patch)}
                         onShift={(delta) => shiftAfter(item.id, delta)}
+                        moments={availableMoments}
+                        onAddBelow={(m) => void addMoment(m, item.position)}
                         onDuplicate={() => void duplicate(item)}
                         onDelete={() => void remove(item.id)}
                       />

@@ -44,7 +44,7 @@ test('run of show editor: template, times, shift, people, reorder, moments, dupl
   await page.getByLabel('Time', { exact: true }).fill('17:15')
   await expect(page.getByLabel('Shift the items after this')).toBeChecked()
   const shift = page.waitForResponse((r) => r.url().endsWith('/run-of-show/shift') && r.request().method() === 'POST')
-  await blurByHeading(page)
+  await page.getByRole('button', { name: 'Apply time' }).click()
   expect((await shift).ok()).toBe(true)
   await expect(row(page, 'Cocktail hour')).toContainText('5:15 PM')
   await expect(row(page, 'Grand entrance')).toContainText('6:15 PM')
@@ -91,16 +91,45 @@ test('run of show editor: template, times, shift, people, reorder, moments, dupl
   await expect(page.getByRole('list', { name: 'Moments' }).getByRole('button', { name: 'Hora' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Custom moment' })).toBeVisible()
 
-  // Duplicate First dance twice; copies carry no moment key.
-  await row(page, 'First dance').getByRole('button', { name: 'Edit First dance' }).click()
-  await page.getByRole('button', { name: 'Duplicate' }).click()
+  // Duplicate the original First dance twice; copies carry no moment key.
+  const original = row(page, 'First dance')
+  await original.getByRole('button', { name: 'Edit First dance' }).click()
+  await original.getByRole('button', { name: 'Duplicate' }).click()
   await expect(rows(page)).toHaveCount(15)
-  await page.getByRole('button', { name: 'Duplicate' }).click()
+  await original.getByRole('button', { name: 'Edit First dance' }).click()
+  await original.getByRole('button', { name: 'Duplicate' }).click()
   await expect(rows(page)).toHaveCount(16)
   await expect(rows(page).filter({ hasText: 'First dance' })).toHaveCount(3)
   const stored = await runOfShowRows(seededEvent.eventId)
   const firstDances = stored.filter((r) => r.title === 'First dance')
-  expect(firstDances.map((r) => r.moment_key).sort()).toEqual(['first_dance', null, null])
+  expect(firstDances.map((r) => r.moment_key)).toEqual(['first_dance', null, null])
+})
+
+test('run of show: add below lands directly under the row; quick vendor toggles both persist', async ({ page, seededEvent }) => {
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await page.getByRole('button', { name: 'Standard wedding' }).click()
+  await expect(rows(page)).toHaveCount(13)
+
+  await row(page, 'Cocktail hour').getByRole('button', { name: 'Edit Cocktail hour' }).click()
+  await page.getByRole('button', { name: 'Add below' }).click()
+  await page.getByRole('list', { name: 'Add below' }).getByRole('button', { name: 'Custom moment' }).click()
+  await expect(rows(page)).toHaveCount(14)
+  await expect(rows(page).nth(1)).toContainText('New moment')
+  await expect(rows(page).nth(0)).toContainText('Cocktail hour')
+  await expect(rows(page).nth(2)).toContainText('Grand entrance')
+
+  // Welcome has no vendors; two immediate clicks must both stick.
+  await row(page, 'Welcome').getByRole('button', { name: 'Edit Welcome' }).click()
+  const editor = page.getByRole('group', { name: 'Edit Welcome / blessing' })
+  await editor.getByLabel('Photo').check()
+  await editor.getByLabel('Venue').check()
+  await expect(page.getByText('Saving…')).toHaveCount(0)
+  await page.reload()
+  await row(page, 'Welcome').getByRole('button', { name: 'Edit Welcome' }).click()
+  const again = page.getByRole('group', { name: 'Edit Welcome / blessing' })
+  await expect(again.getByLabel('Photo')).toBeChecked()
+  await expect(again.getByLabel('Venue')).toBeChecked()
 })
 
 test('run of show: an event without a start time gets TBD times', async ({ page, seededEvent }) => {

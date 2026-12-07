@@ -11,7 +11,15 @@ import { toTimeInput } from './RunOfShowItemEditor'
 type Props = {
   planning: Planning
   startMinutes: number | null
-  onSave: (patch: Partial<Planning>) => Promise<boolean>
+  onSave: (edit: PlanningEdit) => Promise<boolean>
+}
+
+// Only the edited field is named; the owner merges it into the latest local planning.
+export type PlanningEdit = {
+  couplePeople?: Planning['couple']['people']
+  introduction?: string
+  venueAndContacts?: string
+  hardStop?: number | null
 }
 
 export function PlanningHeaderForm({ planning, startMinutes, onSave }: Props) {
@@ -28,12 +36,7 @@ export function PlanningHeaderForm({ planning, startMinutes, onSave }: Props) {
           fields={['phonetic']}
           max={4}
           onChange={(people) =>
-            void onSave({
-              couple: {
-                people: people.map((p) => ({ name: p.name, phonetic: p.phonetic ?? '' })),
-                introduction: planning.couple.introduction,
-              },
-            })
+            onSave({ couplePeople: people.map((p) => ({ name: p.name, phonetic: p.phonetic ?? '' })) })
           }
         />
         <div className="flex flex-col gap-1">
@@ -44,8 +47,7 @@ export function PlanningHeaderForm({ planning, startMinutes, onSave }: Props) {
             maxLength={200}
             onChange={(e) => setIntro(e.target.value)}
             onBlur={() => {
-              if (intro !== planning.couple.introduction)
-                void onSave({ couple: { people: planning.couple.people, introduction: intro } })
+              if (intro !== planning.couple.introduction) void onSave({ introduction: intro })
             }}
           />
         </div>

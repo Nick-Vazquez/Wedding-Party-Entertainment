@@ -1,9 +1,11 @@
 'use client'
 
 import * as React from 'react'
+import { GripVertical, Pin, TriangleAlert } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { formatPlannedMinutes, type Conflict, type RunOfShowItem } from '@/lib/domain/runOfShow'
+import type { TemplateItem } from '@/lib/domain/runOfShowTemplates'
 import { RunOfShowItemEditor, type ItemPatch } from './RunOfShowItemEditor'
 
 const CONFLICT_LABEL: Record<Conflict['kind'], string> = {
@@ -19,13 +21,15 @@ type Props = {
   expanded: boolean
   after: number | null
   onToggle: () => void
+  moments: TemplateItem[]
+  onAddBelow: (moment: TemplateItem | null) => void
   onPatch: (patch: ItemPatch) => Promise<boolean>
   onShift: (deltaMinutes: number) => Promise<void>
   onDuplicate: () => void
   onDelete: () => void
 }
 
-export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, onPatch, onShift, onDuplicate, onDelete }: Props) {
+export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, moments, onAddBelow, onPatch, onShift, onDuplicate, onDelete }: Props) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -43,7 +47,7 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, onPat
           {...attributes}
           {...listeners}
         >
-          ⠿
+          <GripVertical className="size-4" aria-hidden />
         </button>
         <button
           type="button"
@@ -61,9 +65,7 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, onPat
           )}
         </button>
         {item.pinned && (
-          <span role="img" aria-label="Pinned time" title="Pinned time" className="text-muted-foreground">
-            📌
-          </span>
+          <Pin role="img" aria-label="Pinned time" className="size-4 text-muted-foreground" />
         )}
         {conflicts.map((kind) => (
           <span
@@ -73,7 +75,8 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, onPat
             title={CONFLICT_LABEL[kind]}
             className="rounded border border-destructive px-1.5 text-xs text-destructive"
           >
-            ⚠ {CONFLICT_LABEL[kind]}
+            <TriangleAlert className="mr-1 inline size-3" aria-hidden />
+            {CONFLICT_LABEL[kind]}
           </span>
         ))}
       </div>
@@ -83,6 +86,8 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, onPat
           after={after}
           onPatch={onPatch}
           onShift={onShift}
+          moments={moments}
+          onAddBelow={onAddBelow}
           onDuplicate={onDuplicate}
           onDelete={onDelete}
         />
