@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatPlannedMinutes, parsePlannedTime, parseRunOfShowRows } from './runOfShow'
+import {
+  findConflicts,
+  formatPlannedMinutes,
+  parsePlannedTime,
+  parseRunOfShowRows,
+  shiftFollowing,
+  type RunOfShowItem,
+} from './runOfShow'
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'a',
@@ -70,5 +77,91 @@ describe('parsePlannedTime', () => {
     for (const bad of ['', 'x', '24:00', '12:60', '1230', '12:5', '-1:00'])
       expect(parsePlannedTime(bad, null)).toBeNull()
     expect(parsePlannedTime('9:05', null)).toBe(545)
+  })
+})
+
+const item = (id: string, position: number, over: Partial<RunOfShowItem> = {}): RunOfShowItem => ({
+  ...parseRunOfShowRows([row({ id, position, planned_minutes: null, duration_minutes: null })])[0],
+  ...over,
+})
+
+describe('shiftFollowing', () => {
+  it('shifts later timed unpinned items', () => {
+    const items = [
+      item('a', 0, { plannedMinutes: 1000 }),
+      item('b', 1, { plannedMinutes: 1030 }),
+      item('c', 2, { plannedMinutes: 1060 }),
+    ]
+    expect(shiftFollowing(items, 'a', 15)).toEqual([
+      { id: 'b', plannedMinutes: 1045, clamped: false },
+      { id: 'c', plannedMinutes: 1075, clamped: false },
+    ])
+  })
+  it('leaves pinned and TBD items unchanged', () => {
+    const items = [
+      item('a', 0, { plannedMinutes: 1000 }),
+      item('b', 1, { plannedMinutes: 1030, pinned: true }),
+      item('c', 2, { plannedMinutes: null }),
+      item('d', 3, { plannedMinutes: 1060 }),
+    ]
+    expect(shiftFollowing(items, 'a', 15).map((c) => c.id)).toEqual(['d'])
+  })
+  it('ignores items before the edited one, with unsorted input', () => {
+    const items = [
+      item('c', 2, { plannedMinutes: 1060 }),
+      item('a', 0, { plannedMinutes: 1000 }),
+      item('b', 1, { plannedMinutes: 1030 }),
+    ]
+    expect(shiftFollowing(items, 'b', 10)).toEqual([{ id: 'c', plannedMinutes: 1070, clamped: false }])
+  })
+  it('crosses midnight', () => {
+    const items = [item('a', 0, { plannedMinutes: 1000 }), item('b', 1, { plannedMinutes: 1430 })]
+    expect(shiftFollowing(items, 'a', 30)).toEqual([{ id: 'b', plannedMinutes: 1460, clamped: false }])
+  })
+  it('clamps at 2879 and 0', () => {
+    const hi = [item('a', 0, { plannedMinutes: 1000 }), item('b', 1, { plannedMinutes: 2870 })]
+    expect(shiftFollowing(hi, 'a', 30)).toEqual([{ id: 'b', plannedMinutes: 2879, clamped: true }])
+    const lo = [item('a', 0, { plannedMinutes: 100 }), item('b', 1, { plannedMinutes: 10 })]
+    expect(shiftFollowing(lo, 'a', -30)).toEqual([{ id: 'b', plannedMinutes: 0, clamped: true }])
+  })
+  it('returns [] for delta 0 or unknown id', () => {
+    const items = [item('a', 0, { plannedMinutes: 1000 }), item('b', 1, { plannedMinutes: 1030 })]
+    expect(shiftFollowing(items, 'a', 0)).toEqual([])
+    expect(shiftFollowing(items, 'zzz', 10)).toEqual([])
+  })
+  it('omits items already at the clamp boundary', () => {
+    const items = [item('a', 0, { plannedMinutes: 1000 }), item('b', 1, { plannedMinutes: 2879 })]
+    expect(shiftFollowing(items, 'a', 30)).toEqual([])
+  })
+})
+
+describe('findConflicts', () => {
+  it('flags out_of_order against the previous timed item, skipping TBD', () => {
+    const items = [item('a', 0, { plannedMinutes: 1000 }), item('t', 1), item('b', 2, { plannedMinutes: 990 })]
+    expect(findConflicts(items, null)).toEqual([{ itemId: 'b', kind: 'out_of_order' }])
+  })
+  it('flags overlaps_pinned when an item runs into the next pinned item', () => {
+    const items = [
+      item('a', 0, { plannedMinutes: 1080, durationMinutes: 30 }),
+      item('p', 1, { plannedMinutes: 1100, pinned: true }),
+    ]
+    expect(findConflicts(items, null)).toEqual([{ itemId: 'a', kind: 'overlaps_pinned' }])
+  })
+  it('does not flag overlap when it ends exactly at the pinned time', () => {
+    const items = [
+      item('a', 0, { plannedMinutes: 1080, durationMinutes: 20 }),
+      item('p', 1, { plannedMinutes: 1100, pinned: true }),
+    ]
+    expect(findConflicts(items, null)).toEqual([])
+  })
+  it('flags past_hard_stop using start plus duration', () => {
+    const items = [item('a', 0, { plannedMinutes: 1400, durationMinutes: 45 })]
+    expect(findConflicts(items, 1440)).toEqual([{ itemId: 'a', kind: 'past_hard_stop' }])
+    expect(findConflicts(items, 1445)).toEqual([])
+    expect(findConflicts(items, null)).toEqual([])
+  })
+  it('ignores TBD items for every kind', () => {
+    const items = [item('a', 0, { durationMinutes: 999 }), item('p', 1, { plannedMinutes: 10, pinned: true })]
+    expect(findConflicts(items, 5)).toEqual([{ itemId: 'p', kind: 'past_hard_stop' }])
   })
 })

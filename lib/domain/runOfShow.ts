@@ -123,3 +123,56 @@ export function parsePlannedTime(input: string, after: number | null): number | 
   const base = h * 60 + min
   return after !== null && after - base > 720 ? base + 1440 : base
 }
+
+const MAX_PLANNED = 2879
+
+const byPosition = (items: RunOfShowItem[]) => [...items].sort((a, b) => a.position - b.position)
+
+// Shifts timed, unpinned items after `itemId` (by position) by deltaMinutes.
+// Returns changed items only; `clamped` marks values forced into 0-2879.
+export function shiftFollowing(
+  items: RunOfShowItem[],
+  itemId: string,
+  deltaMinutes: number,
+): { id: string; plannedMinutes: number; clamped: boolean }[] {
+  if (deltaMinutes === 0) return []
+  const sorted = byPosition(items)
+  const idx = sorted.findIndex((i) => i.id === itemId)
+  if (idx === -1) return []
+  const out: { id: string; plannedMinutes: number; clamped: boolean }[] = []
+  for (const item of sorted.slice(idx + 1)) {
+    if (item.pinned || item.plannedMinutes === null) continue
+    const raw = item.plannedMinutes + deltaMinutes
+    const plannedMinutes = Math.min(MAX_PLANNED, Math.max(0, raw))
+    if (plannedMinutes === item.plannedMinutes) continue
+    out.push({ id: item.id, plannedMinutes, clamped: plannedMinutes !== raw })
+  }
+  return out
+}
+
+// out_of_range is UI-only (set from clamped shifts); findConflicts never emits it.
+export type Conflict = {
+  itemId: string
+  kind: 'out_of_order' | 'overlaps_pinned' | 'past_hard_stop' | 'out_of_range'
+}
+
+export function findConflicts(items: RunOfShowItem[], hardStop: number | null): Conflict[] {
+  const sorted = byPosition(items)
+  const conflicts: Conflict[] = []
+  let prevTimed: number | null = null
+  sorted.forEach((item, i) => {
+    const start = item.plannedMinutes
+    if (start === null) return
+    const end = start + (item.durationMinutes ?? 0)
+    if (prevTimed !== null && start < prevTimed) conflicts.push({ itemId: item.id, kind: 'out_of_order' })
+    prevTimed = start
+    if (!item.pinned) {
+      const nextPinned = sorted.slice(i + 1).find((n) => n.pinned && n.plannedMinutes !== null)
+      if (nextPinned && end > nextPinned.plannedMinutes!) {
+        conflicts.push({ itemId: item.id, kind: 'overlaps_pinned' })
+      }
+    }
+    if (hardStop !== null && end > hardStop) conflicts.push({ itemId: item.id, kind: 'past_hard_stop' })
+  })
+  return conflicts
+}
