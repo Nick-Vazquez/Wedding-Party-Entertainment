@@ -6,6 +6,8 @@
 // a production project.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { generateJoinCode } from '../../lib/domain/joinCode'
+import { generatePlanToken } from '../../lib/domain/planToken'
+import { STANDARD_WEDDING_QUESTIONNAIRE } from '../../lib/domain/questionnaireTemplates'
 
 let client: SupabaseClient | undefined
 
@@ -248,6 +250,49 @@ export async function runOfShowRows(
     .select('id, title, moment_key, planned_minutes, people')
     .eq('event_id', eventId)
     .order('position')
+  if (error) throw error
+  return data
+}
+
+// A questionnaire with the built-in "Standard wedding" questions (stable ids) and a live
+// link. Returns the raw token for the /plan URL; only its hash is stored.
+export async function seedQuestionnaire(
+  eventId: string,
+  opts: { questions?: unknown[]; locked?: boolean } = {}
+): Promise<{ token: string; questionIds: string[] }> {
+  const { token, hash } = generatePlanToken()
+  const questions = opts.questions ?? STANDARD_WEDDING_QUESTIONNAIRE.body.questions
+  const { error } = await serviceClient()
+    .from('questionnaires')
+    .insert({
+      event_id: eventId,
+      title: STANDARD_WEDDING_QUESTIONNAIRE.body.title,
+      intro: STANDARD_WEDDING_QUESTIONNAIRE.body.intro,
+      questions,
+      token_hash: hash,
+      token_created_at: new Date().toISOString(),
+      locked_at: opts.locked ? new Date().toISOString() : null,
+    })
+  if (error) throw error
+  return { token, questionIds: questions.map((q) => (q as { id: string }).id) }
+}
+
+export async function setQuestionnaireLocked(eventId: string, locked: boolean): Promise<void> {
+  const { error } = await serviceClient()
+    .from('questionnaires')
+    .update({ locked_at: locked ? new Date().toISOString() : null })
+    .eq('event_id', eventId)
+  if (error) throw error
+}
+
+export async function questionnaireState(
+  eventId: string
+): Promise<{ answers: Record<string, unknown>; submitted_at: string | null }> {
+  const { data, error } = await serviceClient()
+    .from('questionnaires')
+    .select('answers, submitted_at')
+    .eq('event_id', eventId)
+    .single()
   if (error) throw error
   return data
 }

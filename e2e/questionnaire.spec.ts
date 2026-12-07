@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
-import { seedEvent, teardownEvent } from './helpers/seed'
+import { questionnaireState, seedDjProfile, seedEvent, seedQuestionnaire, teardownEvent } from './helpers/seed'
 import { loginAsDj } from './helpers/djLogin'
 
 // dnd-kit KeyboardSensor; same gating as e2e/run-of-show.spec.ts.
@@ -158,4 +158,202 @@ test('DJ questionnaire: template, edit, reorder, link shown once, regenerate con
   await page.reload()
   await expect(page.getByRole('region', { name: 'Questionnaire' }).getByRole('button', { name: 'Create link' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Questionnaire' }).getByRole('button', { name: 'Unlock questionnaire' })).toBeVisible()
+})
+
+// ---- Couple side: /plan/[token], phone-sized ----
+
+const INACTIVE = "This link isn't active. Ask your DJ for a new one."
+const LOCKED = 'Your DJ has finalized the plan.'
+const PERFECT = {
+  provider: 'spotify',
+  providerTrackId: 'e2e-perfect',
+  title: 'Perfect',
+  artist: 'Ed Sheeran',
+  albumArtUrl: null,
+  isrc: 'GBAHS1700024',
+}
+
+const question = (page: Page, name: string | RegExp): Locator => page.getByRole('region', { name })
+const isSave = (r: { url(): string; request(): { method(): string } }) =>
+  r.url().includes('/api/plan/') && r.request().method() === 'PUT'
+
+async function setVisibility(page: Page, state: 'hidden' | 'visible') {
+  await page.evaluate((s) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+}
+
+test.describe('couple planning page', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('fill, autosave survives a reload, required check, then send', async ({ page, seededEvent }) => {
+    await seedDjProfile(seededEvent.djUserId, { business_name: 'Night Shift', booking_url: 'https://nightshift.example/book' })
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    await page.route('**/api/music/search*', (route) => route.fulfill({ json: { tracks: [PERFECT] } }))
+    await page.goto(`/plan/${token}`)
+
+    await expect(page.getByText(`e2e event ${seededEvent.joinCode}`)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Plan your music' })).toBeVisible()
+    const footer = page.getByRole('link', { name: /Music by Night Shift/ })
+    await expect(footer).toHaveAttribute('href', 'https://nightshift.example/book')
+    await expect(footer).toHaveAttribute('rel', /noreferrer/)
+
+    // Required check names the empty question.
+    await page.getByRole('button', { name: 'Send to DJ' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'Please answer: Your names' })).toBeVisible()
+
+    const names = question(page, /^Your names/)
+    await names.getByRole('button', { name: 'Add person' }).click()
+    await names.getByLabel('Name', { exact: true }).fill('Sam Okafor')
+    await names.getByLabel('How to say it').fill('oh-KAH-for')
+    await names.getByLabel('How to say it').blur()
+    await expect(page.getByText('Please answer: Your names')).toHaveCount(0)
+
+    const firstDance = question(page, 'First dance song')
+    await firstDance.getByLabel('Song title').fill('Perfect')
+    await firstDance.getByRole('button', { name: /Perfect.*Ed Sheeran/ }).click()
+    await expect(firstDance.getByTestId('picked-song')).toContainText('Perfect')
+
+    const never = question(page, 'Songs to never play')
+    await never.getByLabel('Song title').fill('Shout')
+    await never.getByLabel('Artist').fill('The Isley Brothers')
+    await never.getByRole('button', { name: 'Use as typed' }).click()
+    await expect(never.getByRole('listitem')).toContainText('Shout')
+
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    await page.reload()
+
+    const names2 = question(page, /^Your names/)
+    await expect(names2.getByLabel('Name', { exact: true })).toHaveValue('Sam Okafor')
+    await expect(names2.getByLabel('How to say it')).toHaveValue('oh-KAH-for')
+    await expect(question(page, 'First dance song').getByTestId('picked-song')).toContainText('Perfect')
+    await expect(question(page, 'Songs to never play').getByRole('listitem')).toContainText('Shout')
+
+    await page.getByRole('button', { name: 'Send to DJ' }).click()
+    await expect(page.getByText('Sent to your DJ')).toBeVisible()
+    const state = await questionnaireState(seededEvent.eventId)
+    expect(state.submitted_at).not.toBeNull()
+    expect(state.answers.about_names).toEqual([{ name: 'Sam Okafor', phonetic: 'oh-KAH-for', role: '', partner: '' }])
+    expect(state.answers.music_do_not_play).toEqual([
+      { title: 'Shout', artist: 'The Isley Brothers', isrc: null, provider: null, providerTrackId: null, albumArtUrl: null },
+    ])
+  })
+
+  test('Send to DJ waits for the pending save', async ({ page, seededEvent }) => {
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    await page.goto(`/plan/${token}`)
+    const names = question(page, /^Your names/)
+    await names.getByRole('button', { name: 'Add person' }).click()
+    await names.getByLabel('Name', { exact: true }).fill('Ana')
+    await question(page, 'Anything else we should know?').getByRole('textbox').fill('No line dances')
+    // Sent straight after the edit, well inside the debounce.
+    await page.getByRole('button', { name: 'Send to DJ' }).click()
+    await expect(page.getByText('Sent to your DJ')).toBeVisible()
+    const state = await questionnaireState(seededEvent.eventId)
+    expect(state.submitted_at).not.toBeNull()
+    expect(state.answers.music_other).toBe('No line dances')
+    expect(state.answers.about_names).toEqual([{ name: 'Ana', phonetic: '', role: '', partner: '' }])
+  })
+
+  test('a second tab shows the edit once it becomes visible', async ({ context, page, seededEvent }) => {
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    await page.goto(`/plan/${token}`)
+    const other = await context.newPage()
+    await other.goto(`/plan/${token}`)
+
+    const saved = page.waitForResponse(isSave)
+    await question(page, 'How should we introduce you?').getByRole('textbox').fill('Mr. and Mrs. Okafor')
+    expect((await saved).ok()).toBe(true)
+
+    const intro = question(other, 'How should we introduce you?').getByRole('textbox')
+    await expect(intro).toHaveValue('')
+    await setVisibility(other, 'hidden')
+    await setVisibility(other, 'visible')
+    await expect(intro).toHaveValue('Mr. and Mrs. Okafor')
+  })
+
+  test('the DJ locking makes it read-only; regenerating kills the old link', async ({ browser, page, seededEvent }) => {
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    await page.goto(`/plan/${token}`)
+
+    const djContext = await browser.newContext()
+    try {
+      const dj = await djContext.newPage()
+      await loginAsDj(dj, seededEvent.djEmail)
+      await dj.goto(`/dj/${seededEvent.eventId}/planning`)
+      const q = dj.getByRole('region', { name: 'Questionnaire' })
+      await q.getByRole('button', { name: 'Lock questionnaire' }).click()
+      await expect(q.getByRole('button', { name: 'Unlock questionnaire' })).toBeVisible()
+
+      // The couple's next edit hits the lock.
+      const anything = () => question(page, 'Anything else we should know?').getByRole('textbox')
+      await anything().fill('Play it loud')
+      await expect(page.getByText(LOCKED, { exact: true })).toBeVisible()
+      await expect(anything()).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Send to DJ' })).toHaveCount(0)
+      expect((await questionnaireState(seededEvent.eventId)).answers).toEqual({})
+
+      await page.reload()
+      await expect(page.getByText(LOCKED, { exact: true })).toBeVisible()
+      await expect(anything()).toBeDisabled()
+
+      await q.getByRole('button', { name: 'Regenerate link' }).click()
+      await q.getByRole('button', { name: 'Regenerate', exact: true }).click()
+      await expect(q.getByTestId('plan-url')).toContainText('/plan/')
+      await page.reload()
+      await expect(page.getByText(INACTIVE, { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Plan your music' })).toHaveCount(0)
+    } finally {
+      await djContext.close()
+    }
+  })
+
+  test('hostile input: invalid, oversize, malformed and dead tokens; noindex and no-referrer', async ({ page, seededEvent }) => {
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    const api = `/api/plan/${token}`
+
+    const load = await page.request.get(api)
+    expect(load.status()).toBe(200)
+    expect(load.headers()['cache-control']).toBe('no-store')
+    expect(Object.keys(await load.json()).sort()).toEqual(
+      ['answers', 'djFooter', 'eventDate', 'eventName', 'intro', 'locked', 'questions', 'status', 'submitted', 'title'].sort()
+    )
+
+    const bad = await page.request.put(api, { data: { about_names: 'not a list' } })
+    expect(bad.status()).toBe(400)
+    expect(await bad.json()).toEqual({ status: 'invalid' })
+    const notJson = await page.request.put(api, { data: '{nope', headers: { 'content-type': 'application/json' } })
+    expect(notJson.status()).toBe(400)
+    const huge = await page.request.put(api, {
+      data: JSON.stringify({ music_other: 'x'.repeat(130 * 1024) }),
+      headers: { 'content-type': 'application/json' },
+    })
+    expect(huge.status()).toBe(413)
+    expect(await huge.json()).toEqual({ status: 'invalid' })
+
+    // Only parsed answers are stored: unknown keys never reach the row.
+    const ok = await page.request.put(api, { data: { music_other: 'hello', injected: { a: 1 } } })
+    expect(await ok.json()).toEqual({ status: 'ok' })
+    expect((await questionnaireState(seededEvent.eventId)).answers).toEqual({ music_other: 'hello' })
+
+    // Malformed and unknown tokens look the same.
+    const unknown = 'A'.repeat(43)
+    for (const path of ['/api/plan/not-a-token', `/api/plan/${unknown}`]) {
+      const r = await page.request.get(path)
+      expect(r.status()).toBe(404)
+      expect(await r.json()).toEqual({ status: 'inactive' })
+      expect(await (await page.request.put(path, { data: {} })).json()).toEqual({ status: 'inactive' })
+      expect(await (await page.request.post(`${path}/submit`)).json()).toEqual({ status: 'inactive' })
+    }
+    for (const t of ['not-a-token', unknown]) {
+      await page.goto(`/plan/${t}`)
+      await expect(page.getByText(INACTIVE, { exact: true })).toBeVisible()
+    }
+
+    const html = await (await page.request.get(`/plan/${token}`)).text()
+    expect(html).toMatch(/<meta name="robots" content="noindex, nofollow"/)
+    await page.goto(`/plan/${token}`)
+    await expect(page.locator('meta[name="referrer"]')).toHaveAttribute('content', 'no-referrer')
+  })
 })

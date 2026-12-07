@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input'
 export type PersonField = 'phonetic' | 'role' | 'partner'
 export type Person = { name: string; phonetic?: string; role?: string; partner?: string }
 
-const LABELS: Record<PersonField, string> = { phonetic: 'Phonetic', role: 'Role', partner: 'Partner' }
+export type PeopleLabels = Record<'name' | PersonField, string>
+const DJ_LABELS: PeopleLabels = { name: 'Name', phonetic: 'Phonetic', role: 'Role', partner: 'Partner' }
 const MAX_LENGTH: Record<PersonField, number> = { phonetic: 120, role: 80, partner: 120 }
 
 type Props = {
@@ -15,6 +16,7 @@ type Props = {
   onChange: (people: Person[]) => Promise<boolean>
   fields?: PersonField[]
   max?: number
+  labels?: Partial<PeopleLabels>
 }
 
 // Emits only `name` plus the visible fields, and only entries with a name, so strict
@@ -31,7 +33,8 @@ function emit(rows: Person[], fields: PersonField[]): Person[] {
 
 const ALL_FIELDS: PersonField[] = ['phonetic', 'role', 'partner']
 
-export function PeopleEditor({ people, onChange, fields = ALL_FIELDS, max = 30 }: Props) {
+export function PeopleEditor({ people, onChange, fields = ALL_FIELDS, max = 30, labels }: Props) {
+  const label = { ...DJ_LABELS, ...labels }
   const [rows, setRows] = React.useState<Person[]>(people)
   const lastEmitted = React.useRef(JSON.stringify(emit(people, fields)))
 
@@ -64,8 +67,8 @@ export function PeopleEditor({ people, onChange, fields = ALL_FIELDS, max = 30 }
           <Input
             value={row.name}
             onChange={(e) => update(i, { name: e.target.value })}
-            placeholder="Name"
-            aria-label="Name"
+            placeholder={label.name}
+            aria-label={label.name}
             maxLength={120}
             className="min-w-32 flex-1"
           />
@@ -74,8 +77,8 @@ export function PeopleEditor({ people, onChange, fields = ALL_FIELDS, max = 30 }
               key={f}
               value={row[f] ?? ''}
               onChange={(e) => update(i, { [f]: e.target.value })}
-              placeholder={LABELS[f]}
-              aria-label={LABELS[f]}
+              placeholder={label[f]}
+              aria-label={label[f]}
               maxLength={MAX_LENGTH[f]}
               className="min-w-32 flex-1"
             />
