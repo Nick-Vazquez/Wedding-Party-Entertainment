@@ -306,7 +306,23 @@ test.describe('couple planning page', () => {
     expect(puts).toBe(0)
   })
 
-  test('a second tab shows the edit once it becomes visible',async ({ context, page, seededEvent }) => {
+  test('typing before hydration is not lost: the form waits for the app', async ({ page, seededEvent }) => {
+    const { token } = await seedQuestionnaire(seededEvent.eventId)
+    // Slow scripts, as on a weak phone connection.
+    await page.route('**/_next/static/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      await route.continue()
+    })
+    await page.goto(`/plan/${token}`, { waitUntil: 'commit' })
+    const field = question(page, 'Anything else we should know?').getByRole('textbox')
+    await expect(field).toBeDisabled()
+    const saved = page.waitForResponse(isSave, { timeout: 15_000 })
+    await field.fill('Early bird')
+    expect((await saved).ok()).toBe(true)
+    expect((await questionnaireState(seededEvent.eventId)).answers).toEqual({ music_other: 'Early bird' })
+  })
+
+  test('a second tab shows the edit once it becomes visible', async ({ context, page, seededEvent }) => {
     const { token } = await seedQuestionnaire(seededEvent.eventId)
     await page.goto(`/plan/${token}`)
     const other = await context.newPage()

@@ -31,6 +31,8 @@ export function InactiveLink() {
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 type SendState = 'idle' | 'sending' | 'sent' | 'error'
 
+const subscribeNothing = () => () => {}
+
 async function readStatus(res: Response | null): Promise<unknown> {
   if (!res) return null
   const body = (await res.json().catch(() => null)) as { status?: unknown } | null
@@ -48,6 +50,8 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
   const [missing, setMissing] = React.useState<string[]>([])
   // Bumped when the server's answers replace ours, to remount inputs that keep local state.
   const [revision, setRevision] = React.useState(0)
+  // Before hydration, typed text and taps would be silently lost, so the form starts disabled.
+  const hydrated = React.useSyncExternalStore(subscribeNothing, () => true, () => false)
 
   // Autosave: one request in flight, always sending the newest answers.
   const answersRef = React.useRef(initial.answers)
@@ -299,7 +303,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
         </Alert>
       )}
 
-      <fieldset key={revision} disabled={locked} className="flex min-w-0 flex-col gap-6">
+      <fieldset key={revision} disabled={locked || !hydrated} className="flex min-w-0 flex-col gap-6">
         {plan.questions.map((q) =>
           q.type === 'section' ? (
             <div key={q.id} className="flex flex-col gap-1 border-t pt-4">
@@ -340,7 +344,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
               {saveState === 'saved' && 'Saved'}
               {saveState === 'error' && <span className="text-destructive">Couldn&apos;t save. Check your connection.</span>}
             </p>
-            <Button type="button" size="lg" disabled={sendState === 'sending'} onClick={() => void sendToDj()}>
+            <Button type="button" size="lg" disabled={!hydrated || sendState === 'sending'} onClick={() => void sendToDj()}>
               Send to DJ
             </Button>
           </div>
