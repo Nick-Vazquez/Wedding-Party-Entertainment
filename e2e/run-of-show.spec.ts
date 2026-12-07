@@ -180,3 +180,59 @@ test("run of show API: another DJ's item is untouchable, template and moment gua
     await teardownEvent(other)
   }
 })
+
+test('run of show print: vendor view hides dj-only content, dj view shows it, noindex', async ({ page, seededEvent }) => {
+  await updateSeededEvent(seededEvent.eventId, { starts_at: zonedToUtc('2030-06-15', '17:00', TZ), timezone: TZ })
+  await seedRunOfShowItem(seededEvent.eventId, 'Cocktail hour', { position: 0, fields: { planned_minutes: 17 * 60 } })
+  await seedRunOfShowItem(seededEvent.eventId, 'Grand entrance', {
+    position: 1,
+    fields: {
+      planned_minutes: 18 * 60,
+      script: 'SCRIPT-SECRET-123',
+      dj_notes: 'DJNOTE-SECRET-456',
+      song: { title: 'SONG-SECRET-789', artist: 'Some Artist' },
+      vendor_notes: 'VENDOR-VISIBLE-NOTE',
+      people: [{ name: 'Priya Raman', phonetic: 'PREE-yuh RAH-mun', role: 'maid of honor', partner: '' }],
+    },
+  })
+  await loginAsDj(page, seededEvent.djEmail)
+
+  await page.goto(`/dj/${seededEvent.eventId}/run-of-show/print?view=vendor`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Vendor sheet')
+  await expect(page.locator('body')).toContainText('VENDOR-VISIBLE-NOTE')
+  await expect(page.locator('body')).toContainText('Priya Raman (PREE-yuh RAH-mun), maid of honor')
+  await expect(page.locator('body')).toContainText('Saturday, June 15, 2030')
+  for (const secret of ['SCRIPT-SECRET-123', 'DJNOTE-SECRET-456', 'SONG-SECRET-789']) {
+    await expect(page.locator('body')).not.toContainText(secret)
+  }
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+
+  await page.goto(`/dj/${seededEvent.eventId}/run-of-show/print`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('DJ sheet')
+  for (const secret of ['SCRIPT-SECRET-123', 'DJNOTE-SECRET-456', 'SONG-SECRET-789']) {
+    await expect(page.locator('body')).toContainText(secret)
+  }
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+})
+
+test('run of show print: no start time renders without a date; empty shows the empty page; buttons open a new tab', async ({
+  page,
+  seededEvent,
+}) => {
+  await loginAsDj(page, seededEvent.djEmail)
+  await page.goto(`/dj/${seededEvent.eventId}/run-of-show/print`)
+  await expect(page.getByRole('heading', { name: 'No run of show yet' })).toBeVisible()
+
+  await seedRunOfShowItem(seededEvent.eventId, 'Dinner', { position: 0 })
+  await page.goto(`/dj/${seededEvent.eventId}/run-of-show/print?view=vendor`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Vendor sheet')
+  await expect(page.locator('body')).toContainText('TBD')
+  await expect(page.locator('body')).not.toContainText('unavailable')
+  await expect(page.locator('body')).not.toContainText(/(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, /)
+
+  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  const dj = page.getByRole('link', { name: 'Print DJ sheet' })
+  await expect(dj).toHaveAttribute('target', '_blank')
+  await expect(dj).toHaveAttribute('href', `/dj/${seededEvent.eventId}/run-of-show/print?view=dj`)
+  await expect(page.getByRole('link', { name: 'Print vendor sheet' })).toHaveAttribute('href', /view=vendor/)
+})

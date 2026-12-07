@@ -1,0 +1,79 @@
+import type { Planning } from './planning'
+import { formatPlannedMinutes, type AnnouncedPerson, type RunOfShowItem, type Vendor } from './runOfShow'
+
+export type PrintView = 'dj' | 'vendor'
+
+export type PrintRow = {
+  time: string
+  title: string
+  duration: string | null
+  people: string[]
+  vendors: Vendor[]
+  cue: string | null
+  vendorNotes: string | null
+  // DJ view only: these keys are absent (not undefined) in the vendor view.
+  song?: string
+  songNote?: string
+  script?: string
+  djNotes?: string
+}
+
+export type PrintSheet = {
+  rows: PrintRow[]
+  couple: string[]
+  introduction: string
+  venueAndContacts: string
+  hardStop: string | null
+  lastUpdated: string | null // ISO timestamp
+}
+
+function nameWithPhonetic(p: { name: string; phonetic: string }): string {
+  return p.phonetic.trim() ? `${p.name} (${p.phonetic.trim()})` : p.name
+}
+
+export function formatPerson(p: AnnouncedPerson): string {
+  const role = p.role.trim()
+  return role ? `${nameWithPhonetic(p)}, ${role}` : nameWithPhonetic(p)
+}
+
+function newest(stamps: string[]): string | null {
+  let best: string | null = null
+  let bestMs = -Infinity
+  for (const s of stamps) {
+    const ms = Date.parse(s)
+    if (Number.isFinite(ms) && ms > bestMs) {
+      best = s
+      bestMs = ms
+    }
+  }
+  return best
+}
+
+export function buildPrintSheet(items: RunOfShowItem[], planning: Planning, view: PrintView): PrintSheet {
+  const rows = items.map((i): PrintRow => {
+    const row: PrintRow = {
+      time: formatPlannedMinutes(i.plannedMinutes),
+      title: i.title,
+      duration: i.durationMinutes === null ? null : `${i.durationMinutes} min`,
+      people: i.people.map(formatPerson),
+      vendors: i.vendors,
+      cue: i.cue,
+      vendorNotes: i.vendorNotes,
+    }
+    if (view === 'dj') {
+      if (i.song) row.song = `${i.song.title} - ${i.song.artist}`
+      if (i.songNote) row.songNote = i.songNote
+      if (i.script) row.script = i.script
+      if (i.djNotes) row.djNotes = i.djNotes
+    }
+    return row
+  })
+  return {
+    rows,
+    couple: planning.couple.people.map(nameWithPhonetic),
+    introduction: planning.couple.introduction,
+    venueAndContacts: planning.venueAndContacts,
+    hardStop: planning.hardStop === null ? null : formatPlannedMinutes(planning.hardStop),
+    lastUpdated: newest(items.map((i) => i.updatedAt)),
+  }
+}

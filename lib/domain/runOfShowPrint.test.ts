@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { buildPrintSheet } from './runOfShowPrint'
+import type { RunOfShowItem } from './runOfShow'
+import type { Planning } from './planning'
+
+const item = (over: Partial<RunOfShowItem> = {}): RunOfShowItem => ({
+  id: 'a',
+  position: 0,
+  title: 'Grand entrance',
+  momentKey: null,
+  plannedMinutes: 18 * 60,
+  durationMinutes: 5,
+  pinned: false,
+  song: { title: 'Song', artist: 'Artist' } as RunOfShowItem['song'],
+  songNote: 'drop at chorus',
+  people: [
+    { name: 'Priya Raman', phonetic: 'PREE-yuh RAH-mun', role: 'maid of honor', partner: '' },
+    { name: 'Sam Lee', phonetic: '', role: '', partner: '' },
+  ],
+  script: 'SCRIPT',
+  cue: 'on my nod',
+  vendors: ['photo'],
+  vendorNotes: 'wide shot',
+  djNotes: 'dj only',
+  updatedAt: '2026-12-01T10:00:00Z',
+  ...over,
+})
+
+const planning: Planning = {
+  couple: {
+    people: [
+      { name: 'Priya Raman', phonetic: 'PREE-yuh RAH-mun' },
+      { name: 'Alex', phonetic: '' },
+    ],
+    introduction: 'Intro',
+  },
+  venueAndContacts: 'Venue',
+  hardStop: 23 * 60,
+}
+
+describe('buildPrintSheet', () => {
+  it('vendor view omits dj-only keys entirely', () => {
+    const [row] = buildPrintSheet([item()], planning, 'vendor').rows
+    for (const k of ['song', 'songNote', 'script', 'djNotes']) expect(k in row).toBe(false)
+    expect(row.vendorNotes).toBe('wide shot')
+  })
+
+  it('dj view includes them', () => {
+    const [row] = buildPrintSheet([item()], planning, 'dj').rows
+    expect(row).toMatchObject({ song: 'Song - Artist', songNote: 'drop at chorus', script: 'SCRIPT', djNotes: 'dj only' })
+  })
+
+  it('formats people and couple, dropping missing parts', () => {
+    const sheet = buildPrintSheet([item()], planning, 'dj')
+    expect(sheet.rows[0].people).toEqual(['Priya Raman (PREE-yuh RAH-mun), maid of honor', 'Sam Lee'])
+    expect(sheet.couple).toEqual(['Priya Raman (PREE-yuh RAH-mun)', 'Alex'])
+  })
+
+  it('formats time, duration and hard stop; null hard stop stays null', () => {
+    const sheet = buildPrintSheet(
+      [item({ plannedMinutes: null, durationMinutes: null })],
+      { ...planning, hardStop: null },
+      'dj'
+    )
+    expect(sheet.rows[0]).toMatchObject({ time: 'TBD', duration: null })
+    expect(sheet.hardStop).toBeNull()
+    expect(buildPrintSheet([item()], planning, 'dj').hardStop).toBe('11:00 PM')
+  })
+
+  it('lastUpdated is the newest updatedAt, null when empty', () => {
+    const items = [item({ updatedAt: '2026-12-01T10:00:00Z' }), item({ id: 'b', updatedAt: '2026-12-03T10:00:00Z' })]
+    expect(buildPrintSheet(items, planning, 'dj').lastUpdated).toBe('2026-12-03T10:00:00Z')
+    expect(buildPrintSheet([], planning, 'dj').lastUpdated).toBeNull()
+  })
+})

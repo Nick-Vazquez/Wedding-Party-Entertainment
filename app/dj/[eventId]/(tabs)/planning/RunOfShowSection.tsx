@@ -11,7 +11,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { formatAutosaveStatus } from '@/lib/domain/autosaveStatus'
@@ -357,6 +357,17 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
               >
                 Save as template
               </Button>
+              {(['dj', 'vendor'] as const).map((view) => (
+                <a
+                  key={view}
+                  href={`/dj/${eventId}/run-of-show/print?view=${view}`}
+                  target="_blank"
+                  rel="noopener"
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                  {view === 'dj' ? 'Print DJ sheet' : 'Print vendor sheet'}
+                </a>
+              ))}
             </div>
             {panel === 'moment' && (
               <ul aria-label="Moments" className="flex flex-wrap gap-2">

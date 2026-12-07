@@ -229,11 +229,11 @@ export async function planningTemplateNames(djUserId: string): Promise<string[]>
 export async function seedRunOfShowItem(
   eventId: string,
   title: string,
-  opts: { position?: number; momentKey?: string | null } = {}
+  opts: { position?: number; momentKey?: string | null; fields?: Record<string, unknown> } = {}
 ): Promise<{ id: string }> {
   const { data, error } = await serviceClient()
     .from('run_of_show_items')
-    .insert({ event_id: eventId, title, position: opts.position ?? 0, moment_key: opts.momentKey ?? null })
+    .insert({ event_id: eventId, title, position: opts.position ?? 0, moment_key: opts.momentKey ?? null, ...opts.fields })
     .select('id')
     .single()
   if (error) throw error
