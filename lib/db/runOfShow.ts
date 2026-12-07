@@ -18,9 +18,9 @@ export async function listRunOfShow(supabase: SupabaseClient, eventId: string): 
   return parseRunOfShowRows(data ?? [])
 }
 
-export type InsertResult = { item: RunOfShowItem } | { error: 'MOMENT_EXISTS' }
+export type InsertResult = { item: RunOfShowItem } | { error: 'MOMENT_EXISTS' | 'CONFLICT_RETRY' }
 
-// afterPosition null inserts first; later positions shift up in the same transaction.
+// afterPosition: -1 inserts first, null appends; later positions shift up in the same transaction.
 export async function insertItem(
   supabase: SupabaseClient,
   eventId: string,
@@ -33,7 +33,9 @@ export async function insertItem(
     p_item: toRow(item),
   })
   if (error) {
-    if (error.code === '23505') return { error: 'MOMENT_EXISTS' }
+    if (error.code === '23505') {
+      return { error: error.message.includes('run_of_show_items_event_moment_key') ? 'MOMENT_EXISTS' : 'CONFLICT_RETRY' }
+    }
     throw error
   }
   const { data, error: readError } = await supabase
@@ -44,18 +46,6 @@ export async function insertItem(
     .single()
   if (readError) throw readError
   return { item: parseRunOfShowRows([data])[0] }
-}
-
-export async function lastPosition(supabase: SupabaseClient, eventId: string): Promise<number | null> {
-  const { data, error } = await supabase
-    .from('run_of_show_items')
-    .select('position')
-    .eq('event_id', eventId)
-    .order('position', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return data ? data.position : null
 }
 
 // Returns null when the item isn't in this event; 'MOMENT_EXISTS' is not reachable (momentKey isn't patchable).
@@ -115,23 +105,18 @@ export async function replaceWithTemplate(
   if (error) throw error
 }
 
-// One update per changed item, each scoped to the event.
+// One statement, scoped to the event.
 export async function applyShift(
   supabase: SupabaseClient,
   eventId: string,
   changes: { id: string; plannedMinutes: number }[]
 ): Promise<void> {
-  const results = await Promise.all(
-    changes.map((c) =>
-      supabase
-        .from('run_of_show_items')
-        .update({ planned_minutes: c.plannedMinutes })
-        .eq('id', c.id)
-        .eq('event_id', eventId)
-    )
-  )
-  const failed = results.find((r) => r.error)
-  if (failed?.error) throw failed.error
+  if (changes.length === 0) return
+  const { error } = await supabase.rpc('apply_run_of_show_shift', {
+    p_event_id: eventId,
+    p_changes: changes.map((c) => ({ id: c.id, planned_minutes: c.plannedMinutes })),
+  })
+  if (error) throw error
 }
 
 export async function getPlanning(supabase: SupabaseClient, eventId: string): Promise<Planning> {

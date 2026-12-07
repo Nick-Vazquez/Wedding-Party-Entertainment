@@ -1,7 +1,15 @@
 import { z } from 'zod'
-import { MAX_PEOPLE, personSchema, VENDORS, type RunOfShowItem } from './runOfShow'
+import { MAX_PEOPLE, VENDORS, type RunOfShowItem } from './runOfShow'
 import { songRefSchema } from './songRef'
 import { planningSchema, parsePlanning, type Planning } from './planning'
+
+// Strict counterpart of personSchema (whose .catch blanks bad stored values): over-limit input is rejected.
+const personInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  phonetic: z.string().max(120).default(''),
+  role: z.string().max(80).default(''),
+  partner: z.string().max(120).default(''),
+})
 
 // Blank text is stored as null.
 const text = (max: number) =>
@@ -21,7 +29,7 @@ const fields = {
   pinned: z.boolean(),
   song: songRefSchema.nullable(),
   songNote: text(200),
-  people: z.array(personSchema).max(MAX_PEOPLE),
+  people: z.array(personInputSchema).max(MAX_PEOPLE),
   script: text(4000),
   cue: text(200),
   vendors,
@@ -36,8 +44,8 @@ export const itemCreateSchema = z
   .object({
     ...fields,
     momentKey: z.string().regex(/^[a-z0-9_]{1,60}$/).nullable(),
-    // Insert after the item at this position; null inserts first, omitted appends.
-    afterPosition: z.number().int().min(0).nullable(),
+    // Insert after the item at this position; -1 inserts first, omitted appends.
+    afterPosition: z.number().int().min(-1).max(10000),
   })
   .partial()
   .required({ title: true })

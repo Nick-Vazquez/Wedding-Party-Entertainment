@@ -81,17 +81,22 @@ begin
 end;
 $$;
 
--- Inserts one item after p_after_position (at 0 when null), shifting later positions up by one.
--- The deferred unique constraint tolerates the transient collisions.
+-- Inserts one item after p_after_position (-1 inserts first; null appends), shifting later
+-- positions up by one. The append position is computed here so concurrent appends can't
+-- collide. The deferred unique constraint tolerates the transient collisions.
 create or replace function insert_run_of_show_item(p_event_id uuid, p_after_position int, p_item jsonb)
 returns uuid
 language plpgsql
 set search_path = public
 as $$
 declare
-  v_pos int := coalesce(p_after_position + 1, 0);
+  v_pos int;
   v_id uuid;
 begin
+  v_pos := coalesce(
+    p_after_position + 1,
+    (select coalesce(max(position) + 1, 0) from run_of_show_items where event_id = p_event_id)
+  );
   update run_of_show_items set position = position + 1
   where event_id = p_event_id and position >= v_pos;
 
@@ -113,6 +118,20 @@ begin
 end;
 $$;
 
+-- Sets planned_minutes for several items in one statement.
+create or replace function apply_run_of_show_shift(p_event_id uuid, p_changes jsonb)
+returns void
+language sql
+set search_path = public
+as $$
+  update run_of_show_items i
+  set planned_minutes = c.planned_minutes
+  from jsonb_to_recordset(p_changes) as c(id uuid, planned_minutes int)
+  where i.id = c.id and i.event_id = p_event_id;
+$$;
+
+revoke execute on function apply_run_of_show_shift(uuid, jsonb) from public;
+grant execute on function apply_run_of_show_shift(uuid, jsonb) to authenticated;
 revoke execute on function reorder_run_of_show(uuid, uuid[]) from public;
 revoke execute on function replace_run_of_show(uuid, jsonb) from public;
 revoke execute on function insert_run_of_show_item(uuid, int, jsonb) from public;

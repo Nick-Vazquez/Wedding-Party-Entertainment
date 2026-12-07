@@ -40,6 +40,16 @@ describe('itemPatchSchema', () => {
     expect(r.djNotes).toBeNull()
   })
 
+  it('rejects over-limit person fields instead of blanking them', () => {
+    const bad = (k: string, n: number) =>
+      itemPatchSchema.safeParse({ people: [{ name: 'A', [k]: 'x'.repeat(n) }] }).success
+    expect(bad('phonetic', 121)).toBe(false)
+    expect(bad('role', 81)).toBe(false)
+    expect(bad('partner', 121)).toBe(false)
+    expect(itemPatchSchema.safeParse({ people: [{ name: 'x'.repeat(121) }] }).success).toBe(false)
+    expect(bad('phonetic', 120)).toBe(true)
+  })
+
   it('fills person defaults', () => {
     const r = itemPatchSchema.parse({ people: [{ name: ' Ana ' }] })
     expect(r.people).toEqual([{ name: 'Ana', phonetic: '', role: '', partner: '' }])
@@ -50,7 +60,9 @@ describe('itemCreateSchema', () => {
   it('requires a title and validates momentKey', () => {
     expect(itemCreateSchema.safeParse({}).success).toBe(false)
     expect(itemCreateSchema.safeParse({ title: 'A', momentKey: 'Bad Key' }).success).toBe(false)
-    expect(itemCreateSchema.safeParse({ title: 'A', momentKey: 'hora', afterPosition: null }).success).toBe(true)
+    expect(itemCreateSchema.safeParse({ title: 'A', afterPosition: -2 }).success).toBe(false)
+    expect(itemCreateSchema.safeParse({ title: 'A', afterPosition: 10001 }).success).toBe(false)
+    expect(itemCreateSchema.safeParse({ title: 'A', momentKey: 'hora', afterPosition: -1 }).success).toBe(true)
   })
 })
 

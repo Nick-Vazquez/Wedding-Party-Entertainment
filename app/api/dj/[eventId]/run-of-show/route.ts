@@ -1,7 +1,7 @@
 import { authorizeDjEvent } from '@/lib/auth/djEventApi'
 import { getEventById } from '@/lib/db/events'
 import { listTemplates } from '@/lib/db/planningTemplates'
-import { insertItem, lastPosition, listRunOfShow, replaceWithTemplate } from '@/lib/db/runOfShow'
+import { insertItem, listRunOfShow, replaceWithTemplate } from '@/lib/db/runOfShow'
 import { localStartMinutes } from '@/lib/domain/eventTime'
 import { parseTemplates } from '@/lib/domain/planningTemplates'
 import { applyTemplateBodySchema, itemCreateSchema } from '@/lib/domain/runOfShowInput'
@@ -19,9 +19,8 @@ export async function POST(request: Request, { params }: Ctx) {
   if (!body.success) return Response.json({ error: 'INVALID_BODY' }, { status: 400 })
   const { afterPosition, ...fields } = body.data
 
-  const after = afterPosition === undefined ? await lastPosition(auth.supabase, eventId) : afterPosition
-  const result = await insertItem(auth.supabase, eventId, { ...fields, title: fields.title }, after)
-  if ('error' in result) return Response.json({ error: 'MOMENT_EXISTS' }, { status: 409 })
+  const result = await insertItem(auth.supabase, eventId, fields, afterPosition ?? null)
+  if ('error' in result) return Response.json({ error: result.error }, { status: 409 })
   return Response.json({ item: result.item })
 }
 
