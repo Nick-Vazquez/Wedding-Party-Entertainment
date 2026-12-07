@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { songRefSchema, type SongRef } from './songRef'
 import type { AnnouncedPerson } from './runOfShow'
-import { couplePersonInputSchema, personInputSchema } from './runOfShowInput'
+import { couplePersonInputSchema, InvalidInputError, personInputSchema } from './runOfShowInput'
 
 // Limits mirror B2-R1 so the couple-side save and apply never disagree with the data layer.
 const MAX_QUESTIONS = 100
@@ -71,6 +71,32 @@ export function parseQuestions(raw: unknown): Question[] {
     seen.add(r.data.id)
     out.push(r.data)
     if (out.length >= MAX_QUESTIONS) break
+  }
+  return out
+}
+
+export type QuestionnairePatch = { title?: string; intro?: string; questions?: Question[] }
+
+// Data-layer guard for DJ writes: unlike parseQuestions, nothing is silently dropped.
+export function validateQuestionnairePatch(patch: QuestionnairePatch): QuestionnairePatch {
+  const out: QuestionnairePatch = {}
+  if (patch.title !== undefined) {
+    const title = typeof patch.title === 'string' ? patch.title.trim() : ''
+    if (title.length < 1 || title.length > 120) throw new InvalidInputError('Invalid questionnaire title')
+    out.title = title
+  }
+  if (patch.intro !== undefined) {
+    if (typeof patch.intro !== 'string' || patch.intro.length > 2000) {
+      throw new InvalidInputError('Invalid questionnaire intro')
+    }
+    out.intro = patch.intro
+  }
+  if (patch.questions !== undefined) {
+    const raw: unknown = patch.questions
+    if (!Array.isArray(raw) || raw.length > MAX_QUESTIONS) throw new InvalidInputError('Invalid questions')
+    const questions = parseQuestions(raw)
+    if (questions.length !== raw.length) throw new InvalidInputError('Invalid questions')
+    out.questions = questions
   }
   return out
 }

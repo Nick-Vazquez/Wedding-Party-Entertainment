@@ -15,7 +15,8 @@ create table questionnaires (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint questionnaires_answers_is_object check (jsonb_typeof(answers) = 'object'),
-  constraint questionnaires_questions_is_array check (jsonb_typeof(questions) = 'array')
+  constraint questionnaires_questions_is_array check (jsonb_typeof(questions) = 'array'),
+  constraint questionnaires_applied_answers_is_object check (jsonb_typeof(applied_answers) = 'object')
 );
 
 create trigger questionnaires_set_updated_at

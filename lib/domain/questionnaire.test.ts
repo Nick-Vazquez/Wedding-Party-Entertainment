@@ -6,8 +6,10 @@ import {
   parseQuestions,
   questionnaireTemplateBodySchema,
   validateAnswers,
+  validateQuestionnairePatch,
   type Question,
 } from './questionnaire'
+import { InvalidInputError } from './runOfShowInput'
 
 const base = { help: '', required: false }
 const song = { title: 'Song', artist: 'Artist' }
@@ -194,5 +196,36 @@ describe('questionnaireTemplateBodySchema', () => {
   it('accepts title/intro/questions', () => {
     expect(questionnaireTemplateBodySchema.safeParse({ title: 't', intro: '', questions: [] }).success).toBe(true)
     expect(questionnaireTemplateBodySchema.safeParse({ title: 't' }).success).toBe(false)
+  })
+})
+
+describe('validateQuestionnairePatch', () => {
+  const q = (id: string) => ({ id, type: 'long_text', label: 'Story', ...base })
+
+  it('passes valid fields through, trimming the title', () => {
+    const out = validateQuestionnairePatch({ title: '  Plan  ', intro: 'Hi', questions: [q('a')] as Question[] })
+    expect(out).toEqual({ title: 'Plan', intro: 'Hi', questions: [q('a')] })
+  })
+  it('leaves absent fields absent', () => {
+    expect(validateQuestionnairePatch({ intro: '' })).toEqual({ intro: '' })
+  })
+  it('rejects a blank or over-long title', () => {
+    expect(() => validateQuestionnairePatch({ title: '   ' })).toThrow(InvalidInputError)
+    expect(() => validateQuestionnairePatch({ title: 'x'.repeat(121) })).toThrow(InvalidInputError)
+  })
+  it('rejects an intro over 2000 characters', () => {
+    expect(validateQuestionnairePatch({ intro: 'x'.repeat(2000) }).intro).toHaveLength(2000)
+    expect(() => validateQuestionnairePatch({ intro: 'x'.repeat(2001) })).toThrow(InvalidInputError)
+  })
+  it('rejects questions that parsing would drop', () => {
+    const bad = [q('a'), { id: 'b', type: 'date', label: 'When', ...base }] as unknown as Question[]
+    expect(() => validateQuestionnairePatch({ questions: bad })).toThrow(InvalidInputError)
+    const dup = [q('a'), q('a')] as Question[]
+    expect(() => validateQuestionnairePatch({ questions: dup })).toThrow(InvalidInputError)
+  })
+  it('rejects more than 100 questions', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => q(`q${i}`)) as Question[]
+    expect(validateQuestionnairePatch({ questions: many(100) }).questions).toHaveLength(100)
+    expect(() => validateQuestionnairePatch({ questions: many(101) })).toThrow(InvalidInputError)
   })
 })

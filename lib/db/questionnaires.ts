@@ -1,5 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { parseAnswers, parseQuestions, type Answers, type Question } from '@/lib/domain/questionnaire'
+import {
+  parseAnswers,
+  parseQuestions,
+  validateQuestionnairePatch,
+  type Answers,
+  type Question,
+  type QuestionnairePatch,
+} from '@/lib/domain/questionnaire'
 
 // DJ side: the owner's client, scoped by event_id under owner-only RLS.
 // The token hash is never handed back; the portal only needs to know a link is on.
@@ -43,40 +50,57 @@ export async function getQuestionnaire(supabase: SupabaseClient, eventId: string
 }
 
 // Creates the row on first write; only the given fields change on an existing row.
+// Throws InvalidInputError for out-of-limit input, like updateItem/updatePlanning.
 export async function upsertQuestionnaire(
   supabase: SupabaseClient,
   eventId: string,
-  patch: { title?: string; intro?: string; questions?: Question[] }
+  patch: QuestionnairePatch
 ): Promise<void> {
-  const { error } = await supabase.from('questionnaires').upsert({ event_id: eventId, ...patch }, { onConflict: 'event_id' })
+  const fields = validateQuestionnairePatch(patch)
+  const { data, error } = await supabase
+    .from('questionnaires')
+    .upsert({ event_id: eventId, ...fields }, { onConflict: 'event_id' })
+    .select('event_id')
   if (error) throw error
+  assertWritten(data)
 }
 
 // null turns the link off. Pass only a hash from generatePlanToken, never the token.
 export async function setTokenHash(supabase: SupabaseClient, eventId: string, hash: string | null): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('questionnaires')
     .upsert(
       { event_id: eventId, token_hash: hash, token_created_at: hash ? new Date().toISOString() : null },
       { onConflict: 'event_id' }
     )
+    .select('event_id')
   if (error) throw error
+  assertWritten(data)
 }
 
 export async function setLocked(supabase: SupabaseClient, eventId: string, locked: boolean): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('questionnaires')
     .update({ locked_at: locked ? new Date().toISOString() : null })
     .eq('event_id', eventId)
+    .select('event_id')
   if (error) throw error
+  assertWritten(data)
 }
 
 export async function markApplied(supabase: SupabaseClient, eventId: string, appliedAnswers: Answers): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('questionnaires')
     .update({ applied_answers: appliedAnswers })
     .eq('event_id', eventId)
+    .select('event_id')
   if (error) throw error
+  assertWritten(data)
+}
+
+// RLS hides rows rather than erroring, so a missing or foreign questionnaire is a 0-row write.
+function assertWritten(rows: unknown[] | null): void {
+  if (!rows || rows.length === 0) throw new Error('Questionnaire not found')
 }
 
 // Couple side: an anon client and the token's hash (hashPlanToken), only through the
