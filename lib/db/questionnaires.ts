@@ -65,6 +65,32 @@ export async function upsertQuestionnaire(
   assertWritten(data)
 }
 
+// Template replace: new questions get new ids, so the old answers can't belong to them.
+// Clears answers and the submitted state in the same write.
+export async function replaceQuestions(
+  supabase: SupabaseClient,
+  eventId: string,
+  patch: Required<QuestionnairePatch>
+): Promise<void> {
+  const fields = validateQuestionnairePatch(patch)
+  const { data, error } = await supabase
+    .from('questionnaires')
+    .upsert(
+      {
+        event_id: eventId,
+        ...fields,
+        answers: {},
+        applied_answers: {},
+        submitted_at: null,
+        answers_updated_at: null,
+      },
+      { onConflict: 'event_id' }
+    )
+    .select('event_id')
+  if (error) throw error
+  assertWritten(data)
+}
+
 // null turns the link off. Pass only a hash from generatePlanToken, never the token.
 export async function setTokenHash(supabase: SupabaseClient, eventId: string, hash: string | null): Promise<void> {
   const { data, error } = await supabase

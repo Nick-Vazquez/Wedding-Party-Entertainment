@@ -1,5 +1,5 @@
 import { authorizeDjEvent } from '@/lib/auth/djEventApi'
-import { getQuestionnaire, upsertQuestionnaire } from '@/lib/db/questionnaires'
+import { getQuestionnaire, replaceQuestions, upsertQuestionnaire } from '@/lib/db/questionnaires'
 import { listTemplates } from '@/lib/db/planningTemplates'
 import { parseTemplates } from '@/lib/domain/planningTemplates'
 import { questionnaireTemplateBodySchema, type QuestionnairePatch } from '@/lib/domain/questionnaire'
@@ -60,7 +60,7 @@ export async function PUT(request: Request, { params }: Ctx) {
     questions: instantiateQuestions(template.questions),
   }
   try {
-    await upsertQuestionnaire(auth.supabase, eventId, patch)
+    await replaceQuestions(auth.supabase, eventId, patch)
   } catch (e) {
     // A saved template can predate limits the data layer now enforces.
     if (e instanceof InvalidInputError) return Response.json({ error: 'INVALID_TEMPLATE' }, { status: 422 })

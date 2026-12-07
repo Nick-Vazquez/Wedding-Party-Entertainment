@@ -1,3 +1,4 @@
+import { createClient } from '@supabase/supabase-js'
 import type { Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
 import { seedEvent, teardownEvent } from './helpers/seed'
@@ -53,6 +54,23 @@ test('questionnaire API: validation, no-replace conflict, and cross-DJ isolation
   const conflict = await put({ template: 'standard' })
   expect(conflict.status()).toBe(409)
   expect(await conflict.json()).toEqual({ error: 'HAS_QUESTIONS' })
+
+  // Replacing clears answers and the submitted state in the same write.
+  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+  const stamp = new Date().toISOString()
+  await db
+    .from('questionnaires')
+    .update({ answers: { someQuestion: 'x' }, applied_answers: { someQuestion: 'x' }, submitted_at: stamp, answers_updated_at: stamp })
+    .eq('event_id', seededEvent.eventId)
+  expect((await put({ template: 'standard', replace: true })).status()).toBe(200)
+  const { data: row } = await db
+    .from('questionnaires')
+    .select('answers, applied_answers, submitted_at, answers_updated_at')
+    .eq('event_id', seededEvent.eventId)
+    .single()
+  expect(row).toEqual({ answers: {}, applied_answers: {}, submitted_at: null, answers_updated_at: null })
 
   const other = await seedEvent({ tableCount: 1 })
   const ctx = await browser.newContext()
