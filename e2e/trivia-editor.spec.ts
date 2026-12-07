@@ -37,6 +37,10 @@ async function keyboardMoveDown(page: Page, handleIndex: number): Promise<void> 
   await handle.focus()
   await page.keyboard.press('Space')
   await expect(handle).toHaveAttribute('aria-pressed', 'true')
+  // KeyboardSensor adds its keydown listener in a setTimeout after pickup, which
+  // can run after aria-pressed appears; an arrow pressed before then is lost.
+  // Nothing observable marks it, but a timeout queued now fires after that one.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)))
 
   await page.keyboard.press('ArrowDown')
   // Gate on the DISPLACED NEIGHBOUR's transform, not the dragged row's. The
