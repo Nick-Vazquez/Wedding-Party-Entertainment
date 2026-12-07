@@ -205,3 +205,23 @@ export async function eventSongExists(id: string): Promise<boolean> {
   if (error) throw error
   return data !== null
 }
+
+export async function seedPlanningTemplate(
+  djUserId: string,
+  kind: 'run_of_show' | 'questionnaire',
+  name: string
+): Promise<{ id: string }> {
+  const { data, error } = await serviceClient()
+    .from('planning_templates')
+    .insert({ dj_user_id: djUserId, kind, name, body: {} })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function planningTemplateNames(djUserId: string): Promise<string[]> {
+  const { data, error } = await serviceClient().from('planning_templates').select('name').eq('dj_user_id', djUserId)
+  if (error) throw error
+  return data.map((r) => r.name)
+}
