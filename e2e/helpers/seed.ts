@@ -183,3 +183,25 @@ export async function listVoteTables(sessionId: string): Promise<string[]> {
   if (error) throw error
   return data.map((v) => v.table_id)
 }
+
+export async function seedEventSong(
+  eventId: string,
+  list: 'must_play' | 'do_not_play',
+  title: string,
+  artist: string
+): Promise<{ id: string }> {
+  const song = { title, artist, isrc: null, provider: null, providerTrackId: null, albumArtUrl: null }
+  const { data, error } = await serviceClient()
+    .from('event_songs')
+    .insert({ event_id: eventId, list, song, isrc: null, note: null, source: 'dj', position: 0 })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function eventSongExists(id: string): Promise<boolean> {
+  const { data, error } = await serviceClient().from('event_songs').select('id').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data !== null
+}

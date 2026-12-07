@@ -112,7 +112,7 @@ function SongList({
     const { id } = (await res.json()) as { id: string }
     setSongs((prev) => [
       ...prev,
-      { id, list, song, note: null, source: 'dj', position: prev.filter((s) => s.list === list).length },
+      { id, list, song, note: null, source: 'dj', position: Math.max(-1, ...prev.filter((s) => s.list === list).map((s) => s.position)) + 1 },
     ])
   }
 

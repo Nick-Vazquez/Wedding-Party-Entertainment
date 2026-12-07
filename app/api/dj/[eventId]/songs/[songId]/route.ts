@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { authorizeDjEvent } from '@/lib/auth/djEventApi'
+import { authorizeDjEvent, isUuid } from '@/lib/auth/djEventApi'
 import { removeEventSong, updateEventSongNote } from '@/lib/db/eventSongs'
 
 const patchSchema = z.object({ note: z.string().trim().nullable() })
@@ -10,6 +10,7 @@ async function authorizeSong(ctx: Ctx) {
   const { eventId, songId } = await ctx.params
   const auth = await authorizeDjEvent(eventId)
   if ('response' in auth) return { response: auth.response } as const
+  if (!isUuid(songId)) return { response: Response.json({ error: 'NOT_FOUND' }, { status: 404 }) } as const
   // Scope by event as well as ownership: the song must belong to this event.
   const { data, error } = await auth.supabase
     .from('event_songs')

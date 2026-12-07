@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
 import { loginAsDj } from './helpers/djLogin'
+import { seedEvent, teardownEvent, seedEventSong, eventSongExists } from './helpers/seed'
 
 async function addTyped(page: Page, list: string, title: string, artist: string) {
   const section = page.getByRole('region', { name: list, exact: true })
@@ -53,4 +54,37 @@ test('planning tab: song lists', async ({ page, seededEvent }) => {
   await page.reload()
   await expect(must.locator('li')).toHaveText([/Second Song/, /First Song/])
   await expect(dnp.getByText('Shout')).toHaveCount(1)
+})
+
+test("planning songs: another DJ's song is untouchable, own song deletable, bad ids 404", async ({
+  page,
+  seededEvent,
+}) => {
+  const other = await seedEvent()
+  try {
+    const foreign = await seedEventSong(other.eventId, 'must_play', 'Foreign', 'X')
+    const own = await seedEventSong(seededEvent.eventId, 'must_play', 'Mine', 'Y')
+    await loginAsDj(page, seededEvent.djEmail)
+
+    // Foreign song addressed via the caller's own event and via the foreign event.
+    for (const eventId of [seededEvent.eventId, other.eventId]) {
+      const url = `/api/dj/${eventId}/songs/${foreign.id}`
+      expect((await page.request.patch(url, { data: { note: 'hax' } })).status()).toBe(404)
+      expect((await page.request.delete(url)).status()).toBe(404)
+    }
+    expect(await eventSongExists(foreign.id)).toBe(true)
+
+    expect((await page.request.delete(`/api/dj/${seededEvent.eventId}/songs/not-a-uuid`)).status()).toBe(404)
+    expect((await page.request.patch(`/api/dj/not-a-uuid/songs/${own.id}`, { data: { note: null } })).status()).toBe(404)
+
+    await page.goto(`/dj/${seededEvent.eventId}/planning`)
+    const must = page.getByRole('region', { name: 'Must play', exact: true })
+    await must.getByRole('button', { name: 'Remove Mine' }).click()
+    await expect(must.getByText('Mine')).toHaveCount(0)
+    await page.reload()
+    await expect(must.getByText('Mine')).toHaveCount(0)
+    expect(await eventSongExists(own.id)).toBe(false)
+  } finally {
+    await teardownEvent(other)
+  }
 })
