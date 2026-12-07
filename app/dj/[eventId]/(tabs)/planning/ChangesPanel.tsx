@@ -14,6 +14,8 @@ export type PanelChange = {
   after: Answer | undefined
   descriptions: string[]
   placeable: boolean
+  unplaceableReason: string | null
+  fingerprint: string
 }
 
 function summarize(a: Answer | undefined): string {
@@ -39,21 +41,26 @@ export function ChangesPanel({ eventId, changes }: { eventId: string; changes: P
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  async function apply(questionIds: string[] | 'all') {
+  async function apply(targets: PanelChange[]) {
     setBusy(true)
     setError(null)
     try {
       const res = await fetch(`/api/dj/${eventId}/questionnaire/apply`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ questionIds }),
+        body: JSON.stringify({ changes: targets.map((t) => ({ questionId: t.questionId, fingerprint: t.fingerprint })) }),
       })
       const data: ApplyResult | null = await res.json().catch(() => null)
-      if (!res.ok || !data) {
+      if (res.status === 500 && (data as { error?: string } | null)?.error === 'MARK_FAILED') {
+        setError('Changes may have applied. Reload to check.')
+      } else if (!res.ok || !data) {
         setError('Could not apply. The changes may have moved; refreshing.')
       } else if (data.failed.length) {
         const names = data.failed.map((f) => changes.find((c) => c.questionId === f.questionId)?.label ?? f.questionId)
         setError(`Could not apply: ${names.join(', ')}`)
+      } else if (data.changed.length) {
+        const n = data.changed.length
+        setError(`The couple changed ${n} ${n === 1 ? 'answer' : 'answers'} since you loaded this - review again.`)
       }
       // The Planning sections remount on the new server state (B2-R3).
       router.refresh()
@@ -72,7 +79,7 @@ export function ChangesPanel({ eventId, changes }: { eventId: string; changes: P
       <CardHeader className="flex-row items-center justify-between">
         <CardTitle>Changes from the couple</CardTitle>
         {placeable.length > 1 && (
-          <Button type="button" size="sm" disabled={busy} onClick={() => apply('all')}>
+          <Button type="button" size="sm" disabled={busy} onClick={() => apply(placeable)}>
             Apply all
           </Button>
         )}
@@ -92,10 +99,10 @@ export function ChangesPanel({ eventId, changes }: { eventId: string; changes: P
                   {summarize(c.before)} {'->'} {summarize(c.after)}
                 </span>
                 {c.placeable ? (
-                  c.descriptions.map((d) => <span key={d}>{d}</span>)
+                  c.descriptions.map((d, i) => <span key={i}>{d}</span>)
                 ) : (
                   <span className="text-muted-foreground">
-                    {c.descriptions.find((d) => d.startsWith("Can't place")) ?? "Can't place"}
+                    {c.unplaceableReason ?? "Can't place"}
                   </span>
                 )}
               </div>
@@ -106,7 +113,7 @@ export function ChangesPanel({ eventId, changes }: { eventId: string; changes: P
                   variant="outline"
                   disabled={busy}
                   aria-label={`Apply ${c.label}`}
-                  onClick={() => apply([c.questionId])}
+                  onClick={() => apply([c])}
                 >
                   Apply
                 </Button>

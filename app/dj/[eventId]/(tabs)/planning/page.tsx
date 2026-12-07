@@ -8,6 +8,7 @@ import { parseTemplates, templatesFor } from '@/lib/domain/planningTemplates'
 import { runOfShowTemplateBodySchema, STANDARD_WEDDING } from '@/lib/domain/runOfShowTemplates'
 import { questionnaireTemplateBodySchema } from '@/lib/domain/questionnaire'
 import { STANDARD_WEDDING_QUESTIONNAIRE } from '@/lib/domain/questionnaireTemplates'
+import { fingerprintAnswer } from '@/lib/domain/questionnaireApply'
 import { plannedChanges } from '@/lib/db/questionnaireApply'
 import { ChangesPanel } from './ChangesPanel'
 import { QuestionnaireSection } from './QuestionnaireSection'
@@ -46,6 +47,8 @@ export default async function PlanningPage({ params }: { params: Promise<{ event
         after: c.change.after,
         descriptions: c.descriptions,
         placeable: c.placeable,
+        unplaceableReason: c.unplaceableReason,
+        fingerprint: fingerprintAnswer(c.change.after),
       }))
     : []
 

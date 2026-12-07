@@ -13,6 +13,7 @@ import {
   setQuestionnaireAnswers,
   teardownEvent,
 } from './helpers/seed'
+import { fingerprintAnswer } from '../lib/domain/questionnaireApply'
 import { loginAsDj } from './helpers/djLogin'
 
 // dnd-kit KeyboardSensor; same gating as e2e/run-of-show.spec.ts.
@@ -529,14 +530,14 @@ test('DJ apply: review, apply all, removals spare DJ songs, unplaceable stays pe
 
   // Unknown ids are refused; a cross-DJ POST is a 404.
   const url = `/api/dj/${eventId}/questionnaire/apply`
-  expect((await page.request.post(url, { data: { questionIds: ['nope'] } })).status()).toBe(400)
-  expect((await page.request.post(url, { data: { questionIds: [] } })).status()).toBe(400)
+  expect((await page.request.post(url, { data: { changes: [{ questionId: 'nope', fingerprint: 'x' }] } })).status()).toBe(400)
+  expect((await page.request.post(url, { data: { changes: [] } })).status()).toBe(400)
   const other = await seedEvent({ tableCount: 1 })
   const ctx = await browser.newContext()
   try {
     const page2 = await ctx.newPage()
     await loginAsDj(page2, other.djEmail)
-    expect((await page2.request.post(url, { data: { questionIds: 'all' } })).status()).toBe(404)
+    expect((await page2.request.post(url, { data: { changes: [{ questionId: 'first_dance_song', fingerprint: 'x' }] } })).status()).toBe(404)
   } finally {
     await ctx.close()
     await teardownEvent(other)
@@ -552,7 +553,15 @@ test('DJ apply: review, apply all, removals spare DJ songs, unplaceable stays pe
   await page.goto(`/dj/${eventId}/planning`)
   await expect(panel).toContainText("Can't place: no First dance moment in the run of show")
   await expect(panel.getByRole('button', { name: 'Apply First dance song' })).toHaveCount(0)
-  const direct = await page.request.post(url, { data: { questionIds: ['first_dance_song'] } })
+  const thinking = { song: song('Thinking Out Loud', 'Ed Sheeran'), note: '' }
+  // A stale fingerprint (the DJ reviewed a different answer) is not applied.
+  const stale = await page.request.post(url, {
+    data: { changes: [{ questionId: 'first_dance_song', fingerprint: fingerprintAnswer({ song: PERFECT, note: '' } as never) }] },
+  })
+  expect((await stale.json()).changed).toEqual(['first_dance_song'])
+  const direct = await page.request.post(url, {
+    data: { changes: [{ questionId: 'first_dance_song', fingerprint: fingerprintAnswer(thinking as never) }] },
+  })
   expect((await direct.json()).unplaceable).toEqual(['first_dance_song'])
   await page.reload()
   await expect(panel).toContainText("Can't place")

@@ -1,16 +1,29 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { describeAction, diffAnswers, planApply, type ApplyAction, type ApplyContext, type Change } from '@/lib/domain/questionnaireApply'
+import { describeAction, diffAnswers, fingerprintAnswer, planApply, type ApplyAction, type ApplyContext, type Change } from '@/lib/domain/questionnaireApply'
 import type { Answers } from '@/lib/domain/questionnaire'
 import { addEventSong, listEventSongs, removeEventSong } from './eventSongs'
 import { getQuestionnaire, markApplied, type QuestionnaireRow } from './questionnaires'
 import { getPlanning, listRunOfShow, updateItem, updatePlanning } from './runOfShow'
 
-export type PlannedChange = { change: Change; actions: ApplyAction[]; descriptions: string[]; placeable: boolean }
+export type PlannedChange = {
+  change: Change
+  actions: ApplyAction[]
+  descriptions: string[]
+  placeable: boolean
+  // Why it can't be placed (null when it can).
+  unplaceableReason: string | null
+}
+
+export type ApplyRequest = { questionId: string; fingerprint: string }
+
+export class MarkFailedError extends Error {}
 
 export type ApplyResult = {
   applied: string[]
   failed: { questionId: string; reason: string }[]
   unplaceable: string[]
+  // The couple's answer differs from what the DJ reviewed: not applied, not marked.
+  changed: string[]
 }
 
 export function plannedChanges(q: QuestionnaireRow, ctx: ApplyContext): PlannedChange[] {
@@ -18,12 +31,14 @@ export function plannedChanges(q: QuestionnaireRow, ctx: ApplyContext): PlannedC
     const question = q.questions.find((x) => x.id === change.questionId)
     if (!question) return []
     const actions = planApply(change, question, ctx)
+    const blocked = actions.find((a) => a.kind === 'unplaceable')
     return [
       {
         change,
         actions,
         descriptions: actions.map((a) => describeAction(a, ctx)),
-        placeable: !actions.some((a) => a.kind === 'unplaceable'),
+        placeable: !blocked,
+        unplaceableReason: blocked?.kind === 'unplaceable' ? blocked.reason : null,
       },
     ]
   })
@@ -49,16 +64,21 @@ export async function loadPendingChanges(
   return { questionnaire, ctx, changes: plannedChanges(questionnaire, ctx) }
 }
 
+// updateItem returns null when the row is gone: that is a failure, not a success.
+function requireItem(item: unknown): void {
+  if (!item) throw new Error('Run of show item no longer exists')
+}
+
 // Runs one question's actions in order. Removal only ever touches source='client' rows:
 // the planner lists only those, and it is re-checked against fresh rows here as a backstop.
 export async function executeApply(supabase: SupabaseClient, eventId: string, actions: ApplyAction[]): Promise<void> {
   for (const a of actions) {
     switch (a.kind) {
       case 'set_moment_song':
-        await updateItem(supabase, eventId, a.itemId, { song: a.song, songNote: a.note })
+        await requireItem(await updateItem(supabase, eventId, a.itemId, { song: a.song, songNote: a.note }))
         break
       case 'set_moment_people':
-        await updateItem(supabase, eventId, a.itemId, { people: a.people })
+        await requireItem(await updateItem(supabase, eventId, a.itemId, { people: a.people }))
         break
       case 'set_couple_people': {
         const current = await getPlanning(supabase, eventId)
@@ -88,23 +108,30 @@ export async function executeApply(supabase: SupabaseClient, eventId: string, ac
   }
 }
 
-// Loads fresh state, re-plans, applies the requested questions, then records them as applied
-// in one write. null: no questionnaire. { unknown }: an id that isn't in the current diff.
+// Loads fresh state, re-plans, and applies only the questions whose current answer still matches
+// the fingerprint the DJ reviewed; then records the applied ones in one write.
+// null: no questionnaire. { unknown }: an id that isn't in the current diff.
 export async function applyQuestions(
   supabase: SupabaseClient,
   eventId: string,
-  requested: string[] | 'all'
+  requested: ApplyRequest[]
 ): Promise<ApplyResult | { unknown: string[] } | null> {
   const pending = await loadPendingChanges(supabase, eventId)
   if (!pending) return null
   const { questionnaire, changes } = pending
-  const ids = requested === 'all' ? changes.map((c) => c.change.questionId) : requested
-  const unknown = ids.filter((id) => !changes.some((c) => c.change.questionId === id))
-  if (unknown.length) return { unknown }
+  const unknown = requested.filter((r) => !changes.some((c) => c.change.questionId === r.questionId))
+  if (unknown.length) return { unknown: unknown.map((r) => r.questionId) }
 
-  const result: ApplyResult = { applied: [], failed: [], unplaceable: [] }
-  for (const id of new Set(ids)) {
+  const result: ApplyResult = { applied: [], failed: [], unplaceable: [], changed: [] }
+  const seen = new Set<string>()
+  for (const { questionId: id, fingerprint } of requested) {
+    if (seen.has(id)) continue
+    seen.add(id)
     const planned = changes.find((c) => c.change.questionId === id)!
+    if (fingerprintAnswer(planned.change.after) !== fingerprint) {
+      result.changed.push(id)
+      continue
+    }
     if (!planned.placeable) {
       result.unplaceable.push(id)
       continue
@@ -122,7 +149,11 @@ export async function applyQuestions(
       if (Object.hasOwn(questionnaire.answers, id)) next[id] = questionnaire.answers[id]
       else delete next[id]
     }
-    await markApplied(supabase, eventId, next)
+    try {
+      await markApplied(supabase, eventId, next)
+    } catch {
+      throw new MarkFailedError('Could not record applied answers')
+    }
   }
   return result
 }

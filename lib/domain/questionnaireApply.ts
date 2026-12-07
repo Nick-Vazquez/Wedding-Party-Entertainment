@@ -38,6 +38,18 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
+// Short stable hash of an answer (FNV-1a over the stable string). The review panel sends it back so
+// the server can tell the DJ approved exactly the value that is about to be applied.
+export function fingerprintAnswer(a: Answer | undefined): string {
+  const str = stable(a)
+  let h = 0x811c9dc5
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(16).padStart(8, '0') + str.length.toString(16)
+}
+
 function isEmpty(a: Answer | undefined): boolean {
   if (a === undefined) return true
   if (typeof a === 'string') return a === ''
