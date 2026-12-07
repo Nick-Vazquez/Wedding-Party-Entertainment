@@ -109,6 +109,45 @@ describe('parseAnswers', () => {
   })
 })
 
+describe('validateAnswers hardening', () => {
+  it('non-object input gives empty questionIds', () => {
+    for (const raw of [null, 'x', [], 3]) expect(validateAnswers(questions, raw)).toEqual({ ok: false, questionIds: [] })
+  })
+  it('rejects aggregate over 64KB', () => {
+    const big = { ...song, title: 'x'.repeat(200), artist: 'y'.repeat(200) }
+    const qs: Question[] = Array.from({ length: 10 }, (_, i) => ({
+      id: `s${i}`, type: 'song_list', label: 'x', ...base, target: 'none', max: null,
+    }))
+    const raw = Object.fromEntries(qs.map((q) => [q.id, Array(100).fill(big)]))
+    expect(validateAnswers(qs, raw)).toEqual({ ok: false, questionIds: [], tooLarge: true })
+    expect(answersInputSchemaFor(qs).safeParse(raw).success).toBe(false)
+  })
+  it('drops junk keys, section ids and __proto__ from output', () => {
+    const raw = JSON.parse('{"__proto__":{"x":1},"sec":"hi","junk":"j","story":"ok"}')
+    const r = validateAnswers(questions, raw)
+    expect(r.ok && Object.keys(r.answers)).toEqual(['story'])
+    expect(parseQuestions([{ id: '__proto__', type: 'long_text', label: 'x', ...base }])).toEqual([])
+    expect(parseQuestions([{ id: 'a b', type: 'long_text', label: 'x', ...base }])).toEqual([])
+  })
+  it('single_choice with allowOther accepts other text up to 200', () => {
+    const q: Question[] = [{ id: 'c', type: 'single_choice', label: 'x', ...base, options: ['a'], allowOther: true }]
+    expect(parseAnswers(q, { c: 'mine' })).toEqual({ c: 'mine' })
+    expect(parseAnswers(q, { c: 'x'.repeat(201) })).toEqual({})
+  })
+  it('multi_choice allows options+1 with other, rejects duplicates', () => {
+    expect(parseAnswers(questions, { many: ['a', 'b', 'other'] })).toEqual({ many: ['a', 'b', 'other'] })
+    expect(parseAnswers(questions, { many: ['a', 'a'] })).toEqual({})
+  })
+  it('moment_song note forced empty when allowNote false', () => {
+    const q: Question[] = [{ id: 'm', type: 'moment_song', label: 'x', ...base, momentKey: 'k', allowNote: false }]
+    expect(parseAnswers(q, { m: { song: null, note: 'hi' } })).toEqual({ m: { song: null, note: '' } })
+  })
+  it('song_list max below 100 is enforced', () => {
+    expect(parseAnswers(questions, { must: [song, song] }).must).toHaveLength(2)
+    expect(parseAnswers(questions, { must: [song, song, song] })).toEqual({})
+  })
+})
+
 describe('validateAnswers', () => {
   it('reports invalid ids', () => {
     expect(validateAnswers(questions, { story: 'ok', one: 'zzz', fd: 3 })).toEqual({

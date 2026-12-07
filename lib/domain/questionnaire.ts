@@ -9,11 +9,15 @@ const MAX_COUPLE_PEOPLE = 4
 const MAX_MOMENT_PEOPLE = 30
 const MAX_SONGS = 100
 const MAX_OPTIONS = 20
+const MAX_ANSWERS_BYTES = 65536
 
 const momentKey = z.string().regex(/^[a-z0-9_]{1,60}$/)
 
 const common = {
-  id: z.string().min(1).max(64),
+  id: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .refine((id) => id !== '__proto__' && id !== 'constructor' && id !== 'prototype'),
   label: z.string().trim().min(1).max(200),
   help: z.string().max(500).default(''),
   required: z.boolean().default(false),
@@ -101,11 +105,16 @@ function answerSchemaFor(q: Question): z.ZodType<Answer> | undefined {
     case 'single_choice':
       return choiceValue(q)
     case 'multi_choice':
-      return z.array(choiceValue(q)).max(q.options.length)
+      return z
+        .array(choiceValue(q))
+        .max(q.options.length + (q.allowOther ? 1 : 0))
+        .refine((a) => new Set(a).size === a.length)
     case 'song_list':
       return z.array(songRefSchema).max(Math.min(q.max ?? MAX_SONGS, MAX_SONGS))
     case 'moment_song':
-      return z.object({ song: songRefSchema.nullable(), note: z.string().max(200).default('') })
+      return z
+        .object({ song: songRefSchema.nullable(), note: z.string().max(200).default('') })
+        .transform((a) => (q.allowNote ? a : { ...a, note: '' }))
     case 'people':
       return q.target.kind === 'couple'
         ? z.array(coupleAnswerPerson).max(MAX_COUPLE_PEOPLE)
@@ -113,13 +122,17 @@ function answerSchemaFor(q: Question): z.ZodType<Answer> | undefined {
   }
 }
 
-export type AnswersValidation = { ok: true; answers: Answers } | { ok: false; questionIds: string[] }
+export type AnswersValidation =
+  | { ok: true; answers: Answers }
+  | { ok: false; questionIds: string[]; tooLarge?: true }
 
 // Strict: any invalid answer is reported. Ids that match no answerable question are ignored.
+// Rejects (tooLarge) when the parsed answers exceed 64 KB of UTF-8 JSON.
+// Persist the parsed output only, never the request body.
 export function validateAnswers(questions: Question[], raw: unknown): AnswersValidation {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, questionIds: [] }
   const input = raw as Record<string, unknown>
-  const answers: Answers = {}
+  const answers: Answers = Object.create(null)
   const bad: string[] = []
   for (const q of questions) {
     if (!Object.hasOwn(input, q.id)) continue
@@ -129,14 +142,19 @@ export function validateAnswers(questions: Question[], raw: unknown): AnswersVal
     if (r.success) answers[q.id] = r.data
     else bad.push(q.id)
   }
-  return bad.length ? { ok: false, questionIds: bad } : { ok: true, answers }
+  if (bad.length) return { ok: false, questionIds: bad }
+  if (new TextEncoder().encode(JSON.stringify(answers)).length > MAX_ANSWERS_BYTES) {
+    return { ok: false, questionIds: [], tooLarge: true }
+  }
+  return { ok: true, answers }
 }
 
+// Persist the parsed output only, never the request body.
 export function answersInputSchemaFor(questions: Question[]) {
   return z.unknown().transform((raw, ctx) => {
     const r = validateAnswers(questions, raw)
     if (r.ok) return r.answers
-    ctx.addIssue({ code: 'custom', message: `invalid answers: ${r.questionIds.join(',')}` })
+    ctx.addIssue({ code: 'custom', message: r.tooLarge ? 'answers too large' : `invalid answers: ${r.questionIds.join(',')}` })
     return z.NEVER
   })
 }
@@ -145,7 +163,7 @@ export function answersInputSchemaFor(questions: Question[]) {
 export function parseAnswers(questions: Question[], raw: unknown): Answers {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
   const input = raw as Record<string, unknown>
-  const answers: Answers = {}
+  const answers: Answers = Object.create(null)
   for (const q of questions) {
     if (!Object.hasOwn(input, q.id)) continue
     const r = answerSchemaFor(q)?.safeParse(input[q.id])
