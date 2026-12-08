@@ -70,10 +70,15 @@ test('pre-event page, seating toggle, tagged pre-request and override to live', 
   await expect(row.getByText('requested by Early Ellen')).toBeVisible()
 
   // Every change below reaches the already open pages without a reload.
-  await saveGuestPages(dj, eventId, async () => {
-    await dj.getByLabel('Seating published').check()
-    await dj.getByLabel('Requester names visible before the event').check()
-  })
+  // Seating publish lives on the Guests tab (02 decision 4) and saves on flip.
+  await dj.goto(`/dj/${eventId}/guests`)
+  // The input is visually hidden behind the drawn switch; tap the label like a person would.
+  await dj.getByText('Seating published', { exact: true }).click()
+  await expect(dj.getByRole('switch', { name: 'Seating published' })).toBeChecked()
+  await expect(
+    dj.locator('form').filter({ has: dj.getByRole('switch', { name: 'Seating published' }) }).getByText('Saved.', { exact: true })
+  ).toBeVisible()
+  await saveGuestPages(dj, eventId, () => dj.getByLabel('Requester names visible before the event').check())
   await expect(page.getByRole('link', { name: 'Find your table' })).toBeVisible()
   await expect(direct.getByRole('heading', { name: 'Find your table' })).toBeVisible()
   await expect(list.getByText('requested by Early Ellen')).toBeVisible()
@@ -84,6 +89,10 @@ test('pre-event page, seating toggle, tagged pre-request and override to live', 
   // The live-phase names toggle is off, whatever the pre-event one says.
   await expect(list.getByText('requested by')).toHaveCount(0)
   await expect(dj.getByLabel('Phase')).toHaveValue('live')
+  // Saving Guest pages on Settings leaves seating published alone.
+  await direct.goto(`/find/${joinCode}`)
+  await expect(direct.getByRole('heading', { name: 'Find your table' })).toBeVisible()
+  await expect(direct.getByText("Seating isn't published yet.")).toHaveCount(0)
 
   for (const other of [direct, list, dj]) await other.close()
 })

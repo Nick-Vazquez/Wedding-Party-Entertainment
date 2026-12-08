@@ -180,6 +180,23 @@ export async function setGuestTable(guestId: string, tableId: string): Promise<v
   if (error) throw error
 }
 
+export async function guestTableId(guestId: string): Promise<string | null> {
+  const { data, error } = await serviceClient().from('guests').select('table_id').eq('id', guestId).single()
+  if (error) throw error
+  return data.table_id
+}
+
+export async function seedAnswerVote(vote: { sessionId: string; questionId: string; tableId: string; choiceIndex?: number }): Promise<void> {
+  const { error } = await serviceClient().from('answer_votes').insert({
+    session_id: vote.sessionId,
+    question_id: vote.questionId,
+    table_id: vote.tableId,
+    voter_id: crypto.randomUUID(),
+    choice_index: vote.choiceIndex ?? 0,
+  })
+  if (error) throw error
+}
+
 export async function listVoteTables(sessionId: string): Promise<string[]> {
   const { data, error } = await serviceClient().from('answer_votes').select('table_id').eq('session_id', sessionId)
   if (error) throw error
