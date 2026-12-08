@@ -3,7 +3,7 @@ import type { Question } from './questionnaire'
 import type { RunOfShowItem } from './runOfShow'
 import type { EventSong } from './songLists'
 import type { SongRef } from './songRef'
-import { describeAction, diffAnswers, planApply, type Change } from './questionnaireApply'
+import { describeAction, diffAnswers, planApply, recordSeen, type Change } from './questionnaireApply'
 
 const base = { help: '', required: false }
 const song = (title: string): SongRef => ({
@@ -107,6 +107,19 @@ describe('planApply', () => {
     const q: Question = { id: 'q', type: 'short_text', label: 'Intro', target: 'couple_introduction', ...base }
     expect(planApply(chg(undefined, 'Hi'), q, ctx)).toEqual([{ kind: 'set_couple_introduction', text: 'Hi' }])
   })
+  it('contact_name and contact_phone short_text set trimmed values, clear when emptied', () => {
+    const name: Question = { id: 'q', type: 'short_text', label: 'Contact', target: 'contact_name', ...base }
+    const phone: Question = { ...name, target: 'contact_phone' }
+    const [n] = planApply(chg(undefined, ' Jo Planner '), name, ctx)
+    expect(n).toEqual({ kind: 'set_contact_name', text: 'Jo Planner' })
+    expect(describeAction(n, ctx)).toBe('Sets the contact name')
+    const [p] = planApply(chg(undefined, ' 555-123-4567 '), phone, ctx)
+    expect(p).toEqual({ kind: 'set_contact_phone', text: '555-123-4567' })
+    expect(describeAction(p, ctx)).toBe('Sets the contact phone number')
+    const [cleared] = planApply(chg('555-123-4567', ''), phone, ctx)
+    expect(cleared).toEqual({ kind: 'set_contact_phone', text: '' })
+    expect(describeAction(cleared, ctx)).toBe('Clears the contact phone number')
+  })
   it('plain long_text and short_text mark seen', () => {
     const q: Question = { id: 'q', type: 'long_text', label: 'Story', ...base }
     expect(planApply(chg(undefined, 'x'), q, ctx)).toEqual([{ kind: 'mark_seen' }])
@@ -170,5 +183,14 @@ describe('describeAction', () => {
     expect(describeAction({ kind: 'remove_client_songs', list: 'do_not_play', songIds: ['x'] }, ctx)).toBe('Removes 1 song from Do not play')
     expect(describeAction({ kind: 'mark_seen' }, ctx)).toBe('Marked as seen')
     expect(describeAction({ kind: 'unplaceable', reason: 'why' }, ctx)).toBe('why')
+  })
+})
+
+describe('recordSeen', () => {
+  it('copies the current answer for the handled ids only, and drops cleared ones', () => {
+    const applied = { a: 'old', b: 'keep', c: 'gone' }
+    const current = { a: 'new', b: 'changed', d: 'added' }
+    expect(recordSeen(applied, current, ['a', 'c', 'd'])).toEqual({ a: 'new', b: 'keep', d: 'added' })
+    expect(applied).toEqual({ a: 'old', b: 'keep', c: 'gone' })
   })
 })

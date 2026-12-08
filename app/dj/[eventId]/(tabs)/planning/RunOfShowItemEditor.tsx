@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PeopleEditor } from '@/components/PeopleEditor'
+import { ConfirmDestructive } from '@/components/patterns/ConfirmDestructive'
 import { SongPicker } from '@/components/SongPicker'
 import type { TemplateItem } from '@/lib/domain/runOfShowTemplates'
 import { parsePlannedTime, VENDORS, type RunOfShowItem, type Vendor } from '@/lib/domain/runOfShow'
@@ -112,7 +113,7 @@ export function RunOfShowItemEditor({ item, after, onPatch, onShift, moments, on
   }
 
   return (
-    <div role="group" aria-label={`Edit ${item.title}`} className="flex flex-col gap-4 border-t px-3 py-3">
+    <div role="group" aria-label={`Edit ${item.title}`} className="flex flex-col gap-4">
       <TextField label="Title" value={item.title} maxLength={120} required onCommit={(title) => onPatch({ title })} />
 
       <div className="flex flex-wrap items-end gap-4">
@@ -254,16 +255,29 @@ export function RunOfShowItemEditor({ item, after, onPatch, onShift, moments, on
           </li>
         </ul>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" size="sm" onClick={() => setAddBelowOpen((o) => !o)}>
           Add below
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={onDuplicate}>
           Duplicate
         </Button>
-        <Button type="button" variant="destructive" size="sm" onClick={onDelete}>
-          Delete
-        </Button>
+        {/* S14 */}
+        <ConfirmDestructive
+          title={`Delete ${item.title}?`}
+          consequence={
+            item.momentKey
+              ? 'Its time, song, people, script and notes go with it, and questionnaire answers for this moment have nowhere to land until it is added back.'
+              : 'Its time, song, people, script and notes go with it.'
+          }
+          confirmLabel="Delete item"
+          onConfirm={onDelete}
+          trigger={
+            <Button type="button" variant="destructive" size="sm">
+              Delete
+            </Button>
+          }
+        />
       </div>
     </div>
   )

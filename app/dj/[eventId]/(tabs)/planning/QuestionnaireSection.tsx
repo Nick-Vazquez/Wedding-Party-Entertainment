@@ -5,10 +5,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ConfirmDestructive } from '@/components/patterns/ConfirmDestructive'
+import { RowEditor, RowEditorLayout } from '@/components/patterns/RowEditor'
+import { useUrlSelection } from '@/components/patterns/useUrlSelection'
 import { arrayMove } from '@dnd-kit/sortable'
-import type { Question } from '@/lib/domain/questionnaire'
+import type { Answers, Question } from '@/lib/domain/questionnaire'
+import { useChangesRail } from './ChangesPanel'
+import { QUESTION_PARAM } from './rowParams'
 import { PlanLinkControls } from './PlanLinkControls'
-import { TYPE_LABELS, type MomentOption } from './QuestionEditor'
+import { QuestionEditor, TYPE_LABELS, type MomentOption } from './QuestionEditor'
 import { QuestionList } from './QuestionList'
 import type { TemplateOption } from './RunOfShowSection'
 
@@ -18,7 +23,8 @@ type Props = {
   initialTitle: string
   initialIntro: string
   initialQuestions: Question[]
-  answeredIds: string[]
+  // The couple's saved answers (not just the applied ones): rows show them (triage 01).
+  answers: Answers
   templates: TemplateOption[]
   moments: MomentOption[]
   linkActive: boolean
@@ -78,7 +84,9 @@ export function QuestionnaireSection(props: Props) {
   const [title, setTitle] = React.useState(props.initialTitle)
   const [intro, setIntro] = React.useState(props.initialIntro)
   const [questions, setQuestions] = React.useState(props.initialQuestions)
-  const [expandedId, setExpandedId] = React.useState<string | null>(null)
+  // S7: the open question is URL state (?question=), replaced, never pushed.
+  const [questionParam, setQuestionParam] = useUrlSelection(QUESTION_PARAM)
+  const rail = useChangesRail()
   const [newType, setNewType] = React.useState<Question['type']>('short_text')
   const [panel, setPanel] = React.useState<'template' | 'save' | null>(null)
   const [confirmTemplate, setConfirmTemplate] = React.useState<string | null>(null)
@@ -87,8 +95,8 @@ export function QuestionnaireSection(props: Props) {
   const [notice, setNotice] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState(0)
   const [saved, setSaved] = React.useState(false)
-  const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null)
-  const hasAnswers = props.answeredIds.length > 0
+  const answered = (id: string) => Object.hasOwn(props.answers, id)
+  const hasAnswers = Object.keys(props.answers).length > 0
   const titleBlank = title.trim() === ''
 
   // Latest values live in a ref so a queued save always sends the newest state, never a stale closure.
@@ -144,10 +152,17 @@ export function QuestionnaireSection(props: Props) {
     if (saveNow) save()
   }
 
+  // Fields save on blur, so blurring first commits the one being typed in when the
+  // editor switches rows or closes (Escape and swipe don't blur on their own).
+  function openQuestion(id: string | null) {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setQuestionParam(id)
+  }
+
   function addQuestion() {
     const q = newQuestion(newType, moments)
     update({ questions: [...latest.current.questions, q] })
-    setExpandedId(q.id)
+    openQuestion(q.id)
     save()
   }
 
@@ -160,15 +175,9 @@ export function QuestionnaireSection(props: Props) {
     save()
   }
 
-  function requestRemove(id: string) {
-    if (props.answeredIds.includes(id)) setConfirmDelete(id)
-    else remove(id)
-  }
-
   function remove(id: string) {
-    setConfirmDelete(null)
     update({ questions: latest.current.questions.filter((q) => q.id !== id) })
-    setExpandedId((cur) => (cur === id ? null : cur))
+    if (new URLSearchParams(window.location.search).get(QUESTION_PARAM) === id) setQuestionParam(null)
     save()
   }
 
@@ -184,7 +193,7 @@ export function QuestionnaireSection(props: Props) {
       const next = { title: res.data!.title as string, intro: res.data!.intro as string }
       lastSaved.current = next
       update({ ...next, questions: res.data!.questions as Question[] })
-      setExpandedId(null)
+      setQuestionParam(null)
     }).finally(() => setPending((n) => n - 1))
   }
 
@@ -216,8 +225,69 @@ export function QuestionnaireSection(props: Props) {
     </div>
   )
 
+  const selectedIndex = questionParam ? questions.findIndex((q) => q.id === questionParam) : -1
+  const selected = selectedIndex === -1 ? undefined : questions[selectedIndex]
+  // Keep the last question's content while the sheet or panel animates closed (D-23).
+  const [shownId, setShownId] = React.useState<string | null>(selected?.id ?? null)
+  if (selected && selected.id !== shownId) setShownId(selected.id)
+  const shown = questions.find((q) => q.id === shownId)
+
+  const editor = (
+    <RowEditor
+      open={selected !== undefined}
+      onClose={() => openQuestion(null)}
+      // Autosave: dirty means a save is still on its way (S7 beforeunload).
+      dirty={pending > 0}
+      title={shown?.label || '(no label)'}
+      description={shown ? TYPE_LABELS[shown.type] : undefined}
+      footer={
+        shown && (
+          <>
+            {/* S14: the couple's answer goes with the question. */}
+            {answered(shown.id) ? (
+              <ConfirmDestructive
+                title={`Delete ${shown.label}?`}
+                consequence="The couple has answered it. Their answer is removed too."
+                confirmLabel="Delete question"
+                onConfirm={() => remove(shown.id)}
+                trigger={
+                  <Button type="button" variant="destructive" size="sm" aria-label={`Delete ${shown.label}`}>
+                    Delete
+                  </Button>
+                }
+              />
+            ) : (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                aria-label={`Delete ${shown.label}`}
+                onClick={() => remove(shown.id)}
+              >
+                Delete
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {shown && (
+        <QuestionEditor
+          key={shown.id}
+          question={shown}
+          moments={moments}
+          onChange={(next, saveNow) => changeQuestion(shown.id, next, saveNow)}
+          onBlur={save}
+        />
+      )}
+    </RowEditor>
+  )
+
   return (
-    <Card role="region" aria-label="Questionnaire">
+    // The region wraps the docked editor and the rail too, so they read as part of the questionnaire.
+    <div role="region" aria-label="Questionnaire">
+    <RowEditorLayout editor={editor} editorOpen={selected !== undefined} aside={rail}>
+    <Card>
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>Questionnaire</CardTitle>
       </CardHeader>
@@ -263,18 +333,6 @@ export function QuestionnaireSection(props: Props) {
           </div>
         )}
 
-        {confirmDelete && (
-          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
-            <span>This removes the couple&apos;s answer too.</span>
-            <Button type="button" variant="destructive" size="sm" onClick={() => remove(confirmDelete)}>
-              Delete question
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDelete(null)}>
-              Cancel
-            </Button>
-          </div>
-        )}
-
         {questions.length === 0 && (
           <section aria-label="Start a questionnaire" className="flex flex-col gap-3">
             <h3 className="text-sm font-medium">Start from a template</h3>
@@ -307,13 +365,11 @@ export function QuestionnaireSection(props: Props) {
 
         <QuestionList
           questions={questions}
+          answers={props.answers}
           moments={moments}
-          expandedId={expandedId}
-          onToggle={(id) => setExpandedId((cur) => (cur === id ? null : id))}
-          onChange={changeQuestion}
-          onBlur={save}
+          selectedId={selected?.id ?? null}
+          onOpen={openQuestion}
           onReorder={reorder}
-          onDelete={requestRemove}
         />
 
         <div className="flex flex-wrap items-center gap-2">
@@ -367,5 +423,7 @@ export function QuestionnaireSection(props: Props) {
         )}
       </CardContent>
     </Card>
+    </RowEditorLayout>
+    </div>
   )
 }

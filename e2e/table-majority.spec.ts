@@ -6,6 +6,7 @@ import {
   seedQuestion,
   seedSession,
   setGuestTable,
+  setQuestionRevealed,
   setSessionStatus,
   type SeededEvent,
 } from './helpers/seed'
@@ -29,7 +30,7 @@ test('two phones at one table split, agree on one answer, and are scored on it',
 
   await loginAsDj(page, seededEvent.djEmail)
   await page.goto(`/dj/${seededEvent.eventId}/session`)
-  await expect(page.getByRole('heading', { name: /^Session:/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Trivia', level: 1 })).toBeVisible()
 
   const display = await (await browser.newContext()).newPage()
   await display.goto(`/display/${seededEvent.joinCode}`)
@@ -38,11 +39,11 @@ test('two phones at one table split, agree on one answer, and are scored on it',
   await expect(first.getByText("You're in!", { exact: false })).toBeVisible()
   await expect(second.getByText("You're in!", { exact: false })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Next question' }).click()
+  await page.getByRole('button', { name: 'Start trivia' }).click()
 
   await choice(first, 'Abba').click()
   await expect(split(second, one).getByText("Table's answer: A")).toBeVisible()
-  await expect(display.getByText('1 / 2 tables have answered')).toBeVisible()
+  await expect(display.getByText('1 / 2 tables answered')).toBeVisible()
 
   // A 1-1 tie goes to the choice that got there first.
   await choice(second, 'Queen').click()
@@ -65,14 +66,19 @@ test('two phones at one table split, agree on one answer, and are scored on it',
   await first.getByRole('button', { name: two }).click()
   await expect(split(first, two).getByText("Table's answer: A")).toBeVisible()
   await expect(row(second, one, '[A]')).toContainText('0')
-  await expect(display.getByText('2 / 2 tables have answered')).toBeVisible()
-  await expect(page.getByText('2 / 2 tables have answered')).toBeVisible()
+  await expect(display.getByText('2 / 2 tables answered')).toBeVisible()
+  await expect(page.getByText('2 / 2 tables answered')).toBeVisible()
 
   // A reload keeps the pick.
   await second.reload()
   await expect(row(second, one, '[B]')).toContainText('your pick')
 
-  await page.getByRole('button', { name: 'Reveal' }).click()
+  await page.getByRole('button', { name: 'Reveal answer' }).click()
+  // Only answered tables, badged after the reveal (S16: by name, not colour).
+  for (const board of [page, display]) {
+    await expect(board.getByRole('listitem', { name: `${two}, correct` })).toBeVisible()
+    await expect(board.getByRole('listitem', { name: `${one}, incorrect` })).toBeVisible()
+  }
 
   // Table 1 answered Queen (wrong), table 2 Abba (right).
   await expect(second.getByText('Wrong! The correct answer was option 1.')).toBeVisible()
@@ -123,5 +129,9 @@ test('a reseated guest takes their vote along on reload, and closed questions re
   expect(await send({ choiceIndex: 2 })).toBe(409)
   expect(await send({ questionId: '22222222-2222-4222-8222-222222222222' })).toBe(409)
   await setSessionStatus(session.id, 'revealed')
+  expect(await send({})).toBe(409)
+  // D3 (0059): a revealed question stays closed even if the session runs it again.
+  await setQuestionRevealed(question.id)
+  await setSessionStatus(session.id, 'running')
   expect(await send({})).toBe(409)
 })

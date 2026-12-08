@@ -37,6 +37,8 @@ const questions = [
   { ...base, id: 'intro', type: 'short_text', label: 'Intro', target: 'couple_introduction' },
   { ...base, id: 'dnp', type: 'song_list', label: 'DNP', target: 'do_not_play', max: null },
   { ...base, id: 'exit', type: 'moment_song', label: 'Exit', momentKey: 'last_dance', allowNote: false },
+  { ...base, id: 'cname', type: 'short_text', label: 'Contact', target: 'contact_name' },
+  { ...base, id: 'cphone', type: 'short_text', label: 'Phone', target: 'contact_phone' },
 ] as Question[]
 
 const item = { id: 'item1', title: 'First dance', momentKey: 'first_dance' }
@@ -67,6 +69,21 @@ describe('applyQuestions', () => {
     const r = await applyQuestions(db, 'e', [req('dance', dance), req('intro', 'Mr. and Mrs.')])
     expect(r).toMatchObject({ applied: ['dance'], failed: [{ questionId: 'intro', reason: 'boom' }] })
     expect(m.markApplied).toHaveBeenCalledWith(db, 'e', { exit: 'x', dance })
+  })
+
+  it('writes contact name and phone to planning', async () => {
+    setup({ answers: { cname: 'Jo', cphone: '(555) 123-4567' } })
+    const r = await applyQuestions(db, 'e', [req('cname', 'Jo'), req('cphone', '(555) 123-4567')])
+    expect(r).toMatchObject({ applied: ['cname', 'cphone'], failed: [] })
+    expect(m.updatePlanning.mock.calls.map((c) => c[2])).toEqual([{ contactName: 'Jo' }, { contactPhone: '(555) 123-4567' }])
+  })
+
+  it('an invalid phone fails that question only and leaves it pending', async () => {
+    setup({ answers: { cname: 'Jo', cphone: 'call me' } })
+    const r = await applyQuestions(db, 'e', [req('cname', 'Jo'), req('cphone', 'call me')])
+    expect(r).toMatchObject({ applied: ['cname'], failed: [{ questionId: 'cphone', reason: 'Not a valid phone number' }] })
+    expect(m.updatePlanning).toHaveBeenCalledTimes(1)
+    expect(m.markApplied).toHaveBeenCalledWith(db, 'e', { cname: 'Jo' })
   })
 
   it('a removed answer deletes its key from applied_answers', async () => {

@@ -1,3 +1,5 @@
+import { naturalCompare } from './naturalSort'
+
 type Table = { id: string; label: string }
 type Question = { id: string; correctChoiceIndex: number }
 type Answer = { tableId: string; questionId: string; choiceIndex: number }
@@ -12,7 +14,7 @@ export function computeLeaderboard(tables: Table[], questions: Question[], answe
     return { tableId: table.id, label: table.label, correctCount }
   })
 
-  const sorted = [...scores].sort((a, b) => b.correctCount - a.correctCount || a.label.localeCompare(b.label))
+  const sorted = [...scores].sort((a, b) => b.correctCount - a.correctCount || naturalCompare(a.label, b.label))
 
   let rank = 0
   let previousScore: number | null = null

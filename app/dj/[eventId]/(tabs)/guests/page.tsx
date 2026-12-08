@@ -1,118 +1,123 @@
-import { createGuest, updateGuest, deleteGuest, listGuestsForEvent } from '@/lib/db/guests'
-import { listTablesForEvent } from '@/lib/db/tables'
-import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
+import { Suspense } from 'react'
 import { refresh } from 'next/cache'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import {
-  AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogPortal,
-  AlertDialogBackdrop,
-  AlertDialogPopup,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogClose,
-} from '@/components/ui/alert-dialog'
-import { ActionForm, SubmitButton, type ActionResult } from '@/components/ActionForm'
+import { createGuest, updateGuest, deleteGuest, listGuestsForEvent } from '@/lib/db/guests'
+import { createTable, deleteTable, listTablesForEvent, renameTable, updateTableFloorplanUrl } from '@/lib/db/tables'
+import { countVotesForTable } from '@/lib/db/answerVotes'
+import { updateEventBranding } from '@/lib/db/events'
+import { uploadFloorplan } from '@/lib/storage/floorplans'
+import { checkImage, MAX_FLOORPLAN_BYTES } from '@/lib/storage/checkImage'
+import { parseBranding } from '@/lib/domain/branding'
+import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
+import type { ActionResult } from '@/components/ActionForm'
+import { SeatingCard } from './SeatingCard'
+import { GuestsWorkspace } from './GuestsWorkspace'
 
 export const instant = false
 
-function TableSelect({ tables, defaultValue }: { tables: { id: string; label: string }[]; defaultValue: string }) {
-  return (
-    <select
-      name="tableId"
-      aria-label="Table"
-      defaultValue={defaultValue}
-      className="h-8 min-w-0 flex-1 basis-32 rounded-lg border border-input bg-transparent px-2.5 text-sm sm:flex-none"
-    >
-      <option value="">Unassigned</option>
-      {tables.map((t) => (
-        <option key={t.id} value={t.id}>
-          {t.label}
-        </option>
-      ))}
-    </select>
-  )
-}
+const field = (formData: FormData, name: string) => String(formData.get(name) ?? '').trim()
 
-// Saves report inline and refresh instead of redirecting, so saving one guest
-// never discards unsaved edits to another.
+// Every action reports inline and refreshes instead of redirecting, so a save
+// never discards unsaved edits elsewhere on the page.
 export default async function GuestsPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
 
-  await requireDjOwnedEvent(eventId)
+  const { userId, supabase } = await requireDjOwnedEvent(eventId)
 
-  const tables = await listTablesForEvent(eventId)
-  const guests = await listGuestsForEvent(eventId)
+  const [tables, guests, { data: eventSettings }] = await Promise.all([
+    listTablesForEvent(eventId),
+    listGuestsForEvent(eventId),
+    supabase.from('events').select('branding').eq('id', eventId).single(),
+  ])
+  const { seatingPublished } = parseBranding(eventSettings?.branding)
+
+  async function setSeatingPublishedAction(formData: FormData): Promise<ActionResult> {
+    'use server'
+    // A patch of this one key, so the Settings "Guest pages" save can't reset it (or vice versa).
+    await updateEventBranding(eventId, { seatingPublished: formData.get('seatingPublished') === 'on' })
+    refresh()
+  }
 
   async function addGuestAction(formData: FormData): Promise<ActionResult> {
     'use server'
-    const name = String(formData.get('name') ?? '')
-    const tableId = String(formData.get('tableId') ?? '') || null
-    await createGuest(eventId, name, tableId)
+    const name = field(formData, 'name')
+    if (!name) return { error: 'Guest name is required.' }
+    await createGuest(eventId, name, field(formData, 'tableId') || null)
     refresh()
   }
 
   async function updateGuestAction(formData: FormData): Promise<ActionResult> {
     'use server'
-    const guestId = String(formData.get('guestId') ?? '')
-    const name = String(formData.get('name') ?? '')
-    const tableId = String(formData.get('tableId') ?? '') || null
-    await updateGuest(guestId, { name, tableId })
+    const name = field(formData, 'name')
+    if (!name) return { error: 'Guest name is required.' }
+    await updateGuest(field(formData, 'guestId'), { name, tableId: field(formData, 'tableId') || null })
     refresh()
   }
 
   async function deleteGuestAction(formData: FormData): Promise<ActionResult> {
     'use server'
-    await deleteGuest(String(formData.get('guestId') ?? ''))
+    await deleteGuest(field(formData, 'guestId'))
     refresh()
+  }
+
+  async function addTableAction(formData: FormData): Promise<ActionResult> {
+    'use server'
+    const label = field(formData, 'label')
+    if (!label) return { error: 'Table label is required.' }
+    await createTable(eventId, label)
+    refresh()
+  }
+
+  async function renameTableAction(formData: FormData): Promise<ActionResult> {
+    'use server'
+    const label = field(formData, 'label')
+    if (!label) return { error: 'Table label is required.' }
+    await renameTable(eventId, field(formData, 'tableId'), label)
+    refresh()
+  }
+
+  async function uploadFloorplanAction(formData: FormData): Promise<ActionResult> {
+    'use server'
+    const file = checkImage(formData.get('file'), 'floorplan', MAX_FLOORPLAN_BYTES)
+    if (typeof file === 'string') return { error: file }
+    // userId is already verified by requireDjOwnedEvent; no second auth round trip.
+    const url = await uploadFloorplan(file, userId)
+    await updateTableFloorplanUrl(field(formData, 'tableId'), url)
+    refresh()
+  }
+
+  async function deleteTableAction(formData: FormData): Promise<ActionResult> {
+    'use server'
+    await deleteTable(eventId, field(formData, 'tableId'))
+    refresh()
+  }
+
+  // Read when a table's editor opens, so the delete confirmation can name it (S14).
+  async function tableTriviaAnswersAction(tableId: string): Promise<number> {
+    'use server'
+    await requireDjOwnedEvent(eventId)
+    return countVotesForTable(tableId)
   }
 
   return (
     <main>
-      <Card>
-        <CardHeader>
-          <CardTitle>Guests</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <ul className="flex flex-col gap-3">
-            {guests.map((g) => (
-              <li key={g.id} className="flex flex-wrap items-start gap-2 border-b pb-3 sm:border-0 sm:pb-0">
-                <ActionForm action={updateGuestAction} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                  <input type="hidden" name="guestId" value={g.id} />
-                  <Input name="name" aria-label="Guest name" defaultValue={g.name} required className="min-w-0 flex-1 basis-48" />
-                  <TableSelect tables={tables} defaultValue={g.tableId ?? ''} />
-                  <SubmitButton>Save</SubmitButton>
-                </ActionForm>
-                <AlertDialog>
-                  <AlertDialogTrigger render={<Button type="button" variant="outline">Remove</Button>} />
-                  <AlertDialogPortal>
-                    <AlertDialogBackdrop />
-                    <AlertDialogPopup>
-                      <AlertDialogTitle>Remove {g.name}?</AlertDialogTitle>
-                      <AlertDialogDescription>They won&apos;t show up in the table finder or name search anymore.</AlertDialogDescription>
-                      <ActionForm action={deleteGuestAction} className="mt-4 flex justify-end gap-2">
-                        <input type="hidden" name="guestId" value={g.id} />
-                        <AlertDialogClose render={<Button type="button" variant="outline">Cancel</Button>} />
-                        <SubmitButton variant="destructive" pendingText="Removing…">
-                          Remove
-                        </SubmitButton>
-                      </ActionForm>
-                    </AlertDialogPopup>
-                  </AlertDialogPortal>
-                </AlertDialog>
-              </li>
-            ))}
-          </ul>
-          <ActionForm action={addGuestAction} successMessage="Guest added." className="flex flex-wrap items-center gap-2">
-            <Input name="name" placeholder="Guest name" required className="min-w-0 flex-1 basis-48" />
-            <TableSelect tables={tables} defaultValue="" />
-            <SubmitButton pendingText="Adding…">Add guest</SubmitButton>
-          </ActionForm>
-        </CardContent>
-      </Card>
+      {/* useSearchParams (open row, S7) needs a boundary under cacheComponents. */}
+      <Suspense>
+        <GuestsWorkspace
+          seating={<SeatingCard published={seatingPublished} action={setSeatingPublishedAction} />}
+          tables={tables}
+          guests={guests}
+          actions={{
+            addGuest: addGuestAction,
+            updateGuest: updateGuestAction,
+            deleteGuest: deleteGuestAction,
+            addTable: addTableAction,
+            renameTable: renameTableAction,
+            uploadFloorplan: uploadFloorplanAction,
+            deleteTable: deleteTableAction,
+            tableTriviaAnswers: tableTriviaAnswersAction,
+          }}
+        />
+      </Suspense>
     </main>
   )
 }

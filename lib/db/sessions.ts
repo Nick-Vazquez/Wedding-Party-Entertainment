@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/serverClient'
 import { listQuestionsForEvent } from '@/lib/db/questions'
-import { advanceSession } from '@/lib/domain/session'
+import { goTo, primaryStep, type SessionState, type SessionStatus, type Transition } from '@/lib/domain/session'
 
 export async function getOrCreateSession(eventId: string) {
   const supabase = await createClient()
@@ -47,32 +47,95 @@ export async function getSessionForEvent(
   return { id: data.id, status: data.status, currentQuestionId: data.current_question_id }
 }
 
-export async function advanceSessionInDb(sessionId: string, eventId: string) {
-  const supabase = await createClient()
-  const questions = await listQuestionsForEvent(eventId)
-
-  const { data: session, error: fetchError } = await supabase
-    .from('sessions')
-    .select('current_question_id, status')
-    .eq('id', sessionId)
-    .single()
-  if (fetchError) throw fetchError
-
-  const next = advanceSession(questions, session.current_question_id, session.status)
-
-  // I5: a Supabase update that matches zero rows under RLS (e.g. an expired DJ
-  // session cookie, or someone else's sessionId) returns no error — just zero rows
-  // affected. Request the updated row back and treat "nothing came back" as a
-  // failure so the API route can report it instead of silently no-opping.
-  const { data: updated, error: updateError } = await supabase
-    .from('sessions')
-    .update({ status: next.status, current_question_id: next.currentQuestionId })
-    .eq('id', sessionId)
-    .select('id')
-  if (updateError) throw updateError
-  if (!updated || updated.length === 0) {
-    throw new Error('Session not found or you do not have permission to update it')
+// Thrown with the HTTP status the route should answer with.
+export class SessionActionError extends Error {
+  constructor(
+    readonly status: number,
+    message: string
+  ) {
+    super(message)
   }
+}
+
+type Client = Awaited<ReturnType<typeof createClient>>
+
+// Everything is read from the database: the client only says which action it wants.
+async function loadSessionForStep(supabase: Client, sessionId: string) {
+  const { data: session, error } = await supabase
+    .from('sessions')
+    .select('event_id, current_question_id, status')
+    .eq('id', sessionId)
+    .maybeSingle()
+  if (error) throw error
+  if (!session) throw new SessionActionError(404, 'Session not found')
+
+  const questions = await listQuestionsForEvent(session.event_id)
+  return {
+    state: {
+      status: session.status as SessionStatus,
+      currentQuestionId: session.current_question_id as string | null,
+    },
+    questions: questions.map((q) => ({
+      id: q.id,
+      order: q.order,
+      revealed: q.revealedAt !== null,
+    })),
+  }
+}
+
+async function applyTransition(supabase: Client, sessionId: string, from: SessionState, to: Transition) {
+  // I5: a zero-row update (RLS: not the owner) returns no error, so ask for the row
+  // back. The from-state guard also turns a double tap or a second host tab into a
+  // conflict instead of a double step.
+  const update = supabase
+    .from('sessions')
+    .update({ status: to.status, current_question_id: to.currentQuestionId })
+    .eq('id', sessionId)
+    .eq('status', from.status)
+  const guarded =
+    from.currentQuestionId === null
+      ? update.is('current_question_id', null)
+      : update.eq('current_question_id', from.currentQuestionId)
+  const { data: updated, error } = await guarded.select('id')
+  if (error) throw error
+  if (!updated || updated.length === 0) {
+    throw new SessionActionError(409, 'The session changed, or you do not have permission to update it')
+  }
+
+  // The session left 'running' first, so cast_answer_vote's row lock keeps late votes out.
+  if (to.reveal && to.currentQuestionId) await markRevealed(supabase, to.currentQuestionId)
+}
+
+async function markRevealed(supabase: Client, questionId: string) {
+  // I3: persist the reveal on the question itself so a page that loads later knows.
+  const { data, error } = await supabase
+    .from('questions')
+    .update({ revealed_at: new Date().toISOString() })
+    .eq('id', questionId)
+    .select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new SessionActionError(409, 'Could not record the reveal')
+}
+
+/** The primary button (D1): start, reveal, next or finish, decided from the database. */
+export async function stepSessionInDb(sessionId: string) {
+  const supabase = await createClient()
+  const { state, questions } = await loadSessionForStep(supabase, sessionId)
+  const next = primaryStep(questions, state)
+  if (!next)
+    throw new SessionActionError(409, state.status === 'finished' ? 'Trivia has finished' : 'No questions to start')
+  await applyTransition(supabase, sessionId, state, next)
+  return { status: next.status, currentQuestionId: next.currentQuestionId }
+}
+
+/** Previous, Skip and the question list (D2). The target must belong to the session's event (I5). */
+export async function goToQuestionInDb(sessionId: string, questionId: string) {
+  const supabase = await createClient()
+  const { state, questions } = await loadSessionForStep(supabase, sessionId)
+  const next = goTo(questions, questionId)
+  if (!next) throw new SessionActionError(400, 'That question is not part of this event')
+  await applyTransition(supabase, sessionId, state, next)
+  return { status: next.status, currentQuestionId: next.currentQuestionId }
 }
 
 export async function revealCurrentAnswer(sessionId: string) {
@@ -97,14 +160,7 @@ export async function revealCurrentAnswer(sessionId: string) {
     throw new Error('Session not found or you do not have permission to update it')
   }
 
-  // I3: persist the reveal on the question itself (not just the session's transient
-  // status) so a display/guest page that loads or reloads later can still recover
-  // which questions have already been revealed.
-  const { error: questionError } = await supabase
-    .from('questions')
-    .update({ revealed_at: new Date().toISOString() })
-    .eq('id', session.current_question_id)
-  if (questionError) throw questionError
+  await markRevealed(supabase, session.current_question_id)
 }
 
 // Guards the public correct-answer endpoint: a question's answer key must never be
@@ -114,11 +170,7 @@ export async function revealCurrentAnswer(sessionId: string) {
 // enforces, so this check and the database read it gates agree by construction.
 export async function isQuestionCurrentlyRevealed(questionId: string): Promise<boolean> {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('questions')
-    .select('revealed_at')
-    .eq('id', questionId)
-    .maybeSingle()
+  const { data, error } = await supabase.from('questions').select('revealed_at').eq('id', questionId).maybeSingle()
 
   if (error) throw error
   return data?.revealed_at != null

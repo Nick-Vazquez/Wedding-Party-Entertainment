@@ -26,7 +26,6 @@ export default async function SessionPage({ params }: { params: Promise<{ eventI
 
   return (
     <SessionControl
-      eventId={eventId}
       sessionId={session.id}
       initialStatus={session.status}
       initialCurrentQuestionId={session.currentQuestionId}

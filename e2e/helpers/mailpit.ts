@@ -60,7 +60,7 @@ export async function waitForMagicLink(opts: {
 
       const messageData = (await messageRes.json()) as { Text: string }
       const link = extractMagicLink(messageData.Text)
-      return link
+      return await retargetToBaseUrl(link)
     } catch (err) {
       // Network errors (unreachable baseUrl) or no-magic-link-yet - track and retry
       lastError = err
@@ -70,4 +70,24 @@ export async function waitForMagicLink(opts: {
   }
 
   throw new Error(`timed out waiting for magic link email to ${opts.email}`, { cause: lastError })
+}
+
+// GoTrue only redirects to allow-listed URLs (config.jsonc: port 3000), so against a
+// server on another port (PLAYWRIGHT_BASE_URL) the verify link lands on the wrong
+// origin. Follow it here and hand back our own /auth/callback with the PKCE code;
+// the browser still holds the code verifier cookie. A no-op without the env var.
+async function retargetToBaseUrl(link: string): Promise<string> {
+  const base = process.env.PLAYWRIGHT_BASE_URL
+  if (!base) return link
+  try {
+    const res = await fetch(link, { redirect: 'manual' })
+    const location = res.headers.get('location')
+    if (!location) return link
+    const target = new URL(location)
+    if (target.origin === new URL(base).origin) return location
+    const code = target.searchParams.get('code')
+    return code ? `${base}/auth/callback?code=${encodeURIComponent(code)}` : link
+  } catch {
+    return link
+  }
 }

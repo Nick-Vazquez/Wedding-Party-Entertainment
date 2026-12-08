@@ -9,6 +9,7 @@ import { RequestList } from '@/components/RequestList'
 import { RowAlert } from '@/components/RowAlert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ClearableInput } from '@/components/patterns/ClearableInput'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { MAX_ANNOUNCEMENT_LENGTH, type DisplayCommand, type PickableScene } from '@/lib/domain/display'
@@ -90,7 +91,7 @@ export default function LivePanel({
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-4">
+    <div className="flex w-full max-w-md flex-col gap-4">
       <a href={`/display/${joinCode}`} target="_blank" rel="noopener noreferrer" className="text-sm hover:underline">
         Open the big screen
       </a>
@@ -182,11 +183,14 @@ export default function LivePanel({
                 </Button>
               )}
               <form onSubmit={search} className="flex gap-2">
-                <Input
+                <ClearableInput
                   aria-label="Search for a track"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onValueChange={setQuery}
+                  clearLabel="Clear track search"
+                  onClear={() => setResults([])}
                   placeholder="Search for a track"
+                  containerClassName="flex-1"
                 />
                 <Button type="submit">Search</Button>
               </form>
@@ -216,6 +220,6 @@ export default function LivePanel({
           )}
         </CardContent>
       </Card>
-    </main>
+    </div>
   )
 }

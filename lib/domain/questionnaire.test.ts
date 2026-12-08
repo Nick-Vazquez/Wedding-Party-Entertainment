@@ -5,6 +5,7 @@ import {
   parseAnswers,
   parseQuestions,
   questionnaireTemplateBodySchema,
+  shortTextMax,
   validateAnswers,
   validateQuestionnairePatch,
   type Question,
@@ -227,5 +228,27 @@ describe('validateQuestionnairePatch', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => q(`q${i}`)) as Question[]
     expect(validateQuestionnairePatch({ questions: many(100) }).questions).toHaveLength(100)
     expect(() => validateQuestionnairePatch({ questions: many(101) })).toThrow(InvalidInputError)
+  })
+})
+
+describe('contact short_text targets', () => {
+  const contact: Question[] = [
+    { id: 'cn', type: 'short_text', label: 'Contact', ...base, target: 'contact_name' },
+    { id: 'ph', type: 'short_text', label: 'Phone', ...base, target: 'contact_phone' },
+  ]
+  it('parses contact targets but not venue ones', () => {
+    expect(parseQuestions(contact)).toHaveLength(2)
+    for (const target of ['venue_name', 'venue_address']) {
+      expect(parseQuestions([{ id: 'v', type: 'short_text', label: 'V', ...base, target }])).toEqual([])
+    }
+  })
+  it('caps answers at the planning field limits', () => {
+    expect(shortTextMax('contact_name')).toBe(120)
+    expect(shortTextMax('contact_phone')).toBe(40)
+    expect(validateAnswers(contact, { cn: 'x'.repeat(121) })).toEqual({ ok: false, questionIds: ['cn'] })
+    expect(validateAnswers(contact, { ph: '5'.repeat(41) })).toEqual({ ok: false, questionIds: ['ph'] })
+  })
+  it('saves a partial phone number (format is checked at apply)', () => {
+    expect(validateAnswers(contact, { ph: '555' })).toMatchObject({ ok: true })
   })
 })
