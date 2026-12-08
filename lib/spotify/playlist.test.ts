@@ -26,7 +26,7 @@ function stubFetch(...responses: Response[]) {
   return vi.fn<typeof fetch>(async () => responses.shift() ?? added())
 }
 
-const token = async () => 'tok'
+const token = async (): Promise<string | null> => 'tok'
 const call = (fetchImpl: ReturnType<typeof stubFetch>, i: number) => {
   const [url, init] = fetchImpl.mock.calls[i]
   return { url, method: init?.method, headers: init?.headers, body: JSON.parse(init?.body as string) }
@@ -98,14 +98,22 @@ describe('spotifyPlaylistExporter', () => {
 
   it.each([
     [401, 'reconnect'],
-    [403, 'reconnect'],
+    [403, 'not_allowed'],
     [429, 'failed'],
     [500, 'failed'],
-  ])('maps a %i on create or add to %s', async (status, expected) => {
-    for (const responses of [[new Response('', { status })], [created(), new Response('', { status })]]) {
-      const exporter = spotifyPlaylistExporter(token, stubFetch(...responses))
-      await expect(exporter.createPlaylist('Night', [song(1)])).resolves.toEqual({ status: expected })
-    }
+  ])('maps a %i on create to %s', async (status, expected) => {
+    const exporter = spotifyPlaylistExporter(token, stubFetch(new Response('', { status })))
+    await expect(exporter.createPlaylist('Night', [song(1)])).resolves.toEqual({ status: expected })
+  })
+
+  it.each([
+    [401, { status: 'reconnect', incomplete: true }],
+    [403, { status: 'not_allowed', incomplete: true }],
+    [429, { status: 'failed' }],
+    [500, { status: 'failed' }],
+  ])('maps a %i after the playlist was created to %o', async (status, expected) => {
+    const exporter = spotifyPlaylistExporter(token, stubFetch(created(), new Response('', { status })))
+    await expect(exporter.createPlaylist('Night', [song(1)])).resolves.toEqual(expected)
   })
 
   it('stops adding after a failed batch', async () => {
@@ -117,13 +125,21 @@ describe('spotifyPlaylistExporter', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 
-  it('asks to reconnect when no access token is available', async () => {
+  it('asks to reconnect when there is no access token', async () => {
     const fetchImpl = stubFetch()
-    const exporter = spotifyPlaylistExporter(async () => {
-      throw new Error('no token')
-    }, fetchImpl)
+    const exporter = spotifyPlaylistExporter(async () => null, fetchImpl)
 
     await expect(exporter.createPlaylist('Night', [song(1)])).resolves.toEqual({ status: 'reconnect' })
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('fails when the token lookup throws', async () => {
+    const fetchImpl = stubFetch()
+    const exporter = spotifyPlaylistExporter(async () => {
+      throw new Error('db down')
+    }, fetchImpl)
+
+    await expect(exporter.createPlaylist('Night', [song(1)])).resolves.toEqual({ status: 'failed' })
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
