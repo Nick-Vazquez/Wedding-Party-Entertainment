@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/serverClient'
+import { naturalCompare } from '@/lib/domain/naturalSort'
 
 export async function createTable(eventId: string, label: string) {
   const supabase = await createClient()
@@ -18,10 +19,12 @@ export async function listTablesForEvent(eventId: string) {
     .from('tables')
     .select('id, label, floorplan_url')
     .eq('event_id', eventId)
-    .order('label')
 
   if (error) throw error
-  return data.map((t) => ({ id: t.id, label: t.label, floorplanUrl: t.floorplan_url as string | null }))
+  // Labels are free text ("2", "Table 10", "Head table"), so sort naturally here, not with SQL's text order.
+  return data
+    .map((t) => ({ id: t.id, label: t.label, floorplanUrl: t.floorplan_url as string | null }))
+    .sort((a, b) => naturalCompare(a.label, b.label))
 }
 
 export async function getTableById(tableId: string) {

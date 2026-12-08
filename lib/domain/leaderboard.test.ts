@@ -30,6 +30,15 @@ describe('computeLeaderboard', () => {
     expect(result[2]).toEqual({ tableId: 't3', label: 'Table 3', correctCount: 0, rank: 3 })
   })
 
+  it('breaks ties in natural label order, so "2" comes before "10"', () => {
+    const result = computeLeaderboard(
+      [{ id: 'a', label: '10' }, { id: 'b', label: '2' }],
+      questions,
+      []
+    )
+    expect(result.map((r) => r.label)).toEqual(['2', '10'])
+  })
+
   it('returns every table at rank 1 with zero correct when there are no answers yet', () => {
     const result = computeLeaderboard(tables, questions, [])
     expect(result.every((r) => r.correctCount === 0 && r.rank === 1)).toBe(true)
