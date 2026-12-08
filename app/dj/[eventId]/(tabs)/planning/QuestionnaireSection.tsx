@@ -166,16 +166,6 @@ export function QuestionnaireSection(props: Props) {
     save()
   }
 
-  function move(id: string, delta: -1 | 1) {
-    const list = [...latest.current.questions]
-    const from = list.findIndex((q) => q.id === id)
-    const to = from + delta
-    if (from === -1 || to < 0 || to >= list.length) return
-    ;[list[from], list[to]] = [list[to], list[from]]
-    update({ questions: list })
-    save()
-  }
-
   function reorder(activeId: string, overId: string) {
     const list = latest.current.questions
     const from = list.findIndex((q) => q.id === activeId)
@@ -240,8 +230,7 @@ export function QuestionnaireSection(props: Props) {
   // Keep the last question's content while the sheet or panel animates closed (D-23).
   const [shownId, setShownId] = React.useState<string | null>(selected?.id ?? null)
   if (selected && selected.id !== shownId) setShownId(selected.id)
-  const shownIndex = questions.findIndex((q) => q.id === shownId)
-  const shown = shownIndex === -1 ? undefined : questions[shownIndex]
+  const shown = questions.find((q) => q.id === shownId)
 
   const editor = (
     <RowEditor
@@ -254,26 +243,6 @@ export function QuestionnaireSection(props: Props) {
       footer={
         shown && (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={`Move ${shown.label} up`}
-              disabled={shownIndex === 0}
-              onClick={() => move(shown.id, -1)}
-            >
-              Up
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={`Move ${shown.label} down`}
-              disabled={shownIndex === questions.length - 1}
-              onClick={() => move(shown.id, 1)}
-            >
-              Down
-            </Button>
             {/* S14: the couple's answer goes with the question. */}
             {answered(shown.id) ? (
               <ConfirmDestructive
