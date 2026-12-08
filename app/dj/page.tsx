@@ -24,6 +24,7 @@ async function createEventAction(formData: FormData) {
 const spotifyErrorReasons: Record<string, string> = {
   missing_params: 'Spotify did not return an authorization code. Try connecting again.',
   exchange_failed: "Spotify rejected the connection request. Try again, or reconnect if it keeps failing.",
+  bad_state: "That Spotify sign-in link expired or didn't match. Start again from this page.",
 }
 
 export default async function DjDashboard({
@@ -59,7 +60,8 @@ export default async function DjDashboard({
           </Alert>
         )}
         <p>
-          <Link href="/dj/spotify/connect">Connect Spotify</Link>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a Link prefetch could run this GET handler and overwrite the OAuth state cookie */}
+          <a href="/dj/spotify/connect">Connect Spotify</a>
         </p>
       </div>
 
