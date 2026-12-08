@@ -1,8 +1,22 @@
 # 03 — DJ web layout: using desktop width for pre-event planning
 
 **Raised:** 2026-12-07
-**Status:** Decided 2026-12-07, including the Settings relocation and rename (D6).
+**Status:** Decided 2026-12-07, including the Settings relocation and rename (D6). Navigation and D6 implemented in Wave 1C; the Planning workspace is deferred.
 **Standards recorded:** S5, S6, S7, S8, S9, S10, S11, S12
+
+## Implemented (Wave 1C, 2026-12-08)
+
+Decisions 2–4, option E and the D6 relocations are built. See [implementation-log](implementation-log.md) D-28 to D-35.
+- **Navigation:** `components/patterns/SectionNav` (labelled sidebar at `xl`, icon rail with tooltips at `lg`, current-section trigger plus left drawer on phone).
+- **Default tab:** `/dj/[eventId]` lands on Planning, Live, or **Export after the end** (D-28). Deep links never redirect.
+- **Rename:** the route is `/details`; `/settings` 308-redirects (D-29).
+- **Shell width:** sidebar plus content up to 1536px; form pages cap themselves (D-30).
+- **D6:** requester names (merged into Never / During event / Always, D-31) on Song Requests; display rotation and Spotify queue on Live; Recap on Export. Tables and seating moved in Wave 1B.
+
+**Deferred:**
+- Decision 1 and option D: Planning sub-tabs and the changes rail. Planning is still the stacked page, now at full content width.
+- Decision 5 (editor covers the rail) waits on the rail.
+- "Event details" as a page heading: the tabs have no page headings yet (D-35).
 
 ## Decisions (2026-12-07)
 

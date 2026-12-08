@@ -179,3 +179,60 @@ There was no empty state to relink: the Trivia tab never checked for tables. It 
 - **D-3 still applies:** the search filter, counts and copy are unit-tested (`lib/domain/guestList.test.ts`). Rendering, the tier switch and the editor wiring are covered only by `e2e/dj-guests.spec.ts` (wide, desktop and phone viewports).
 - The mobile table filter is still a follow-up (decision 6).
 - The table rows' floorplan thumbnail is decorative (`alt=""`); the editor's full image carries the alt text.
+
+### D-28. Entry redirect by phase, with Export after the end (orchestrator)
+
+`/dj/[eventId]` redirects to Planning before the event, Live on the night, and **Export once the event has ended**, because the recap lives there now. Doc 03 only specified the first two. The phase comes from `currentPhase` (`lib/guestPhase`), so the DJ's phase override counts. Deep links never redirect: `/dj/[eventId]/guests` opens Guests in any phase.
+
+### D-29. `settings` is renamed `details`, and the old URL redirects (orchestrator)
+
+The route segment is now `details`. `next.config.ts` `redirects()` sends `/dj/:eventId/settings` and `/dj/:eventId/settings/:path*` to `details` with a 308, before rendering, so bookmarks keep working. Internal links (the disabled-app redirects on Trivia and Song Requests) and the e2e specs use `/details`.
+
+### D-30. Shell width: sidebar plus a 1536px content area (orchestrator)
+
+The global `max-w-5xl` is gone. The shell is `max-w-screen-2xl` (1536px) with `p-4`, holding the sidebar and the content column. Form pages cap their own content: Details, Export and Song Requests use `max-w-3xl`. Workspaces (Guests, Planning, Live, Trivia) use the full content width. Phone keeps the single column.
+
+### D-31. Requester names: one choice over the two existing booleans
+
+No migration. `lib/domain/requester.ts` maps the merged control onto the stored branding flags:
+
+| Choice | `showRequesterNames` | `preEventRequesterNames` | Guests see names |
+|---|---|---|---|
+| Never | false | false | never |
+| During event | true | false | live phase and the recap |
+| Always | true | true | before the event too |
+| *(legacy)* | false | true | read as **Never** |
+
+- The old separate toggles allowed "before the event only". It reads as Never, the private choice. `showsRequesterNames` goes through the same mapping, so guest pages do what the control shows. For an event that had that combination, pre-event pages stop showing names; nothing else changes, because the live phase, the recap and the display already read `showRequesterNames`, which was false.
+- The control is a radio group on the Song Requests tab (card "Requester names", button "Save names setting"). Its action writes both flags in one `updateEventBranding` patch, so it can't reset other branding fields.
+- `requesterNamesMode`, `requesterNamesPatch` and `parseRequesterNamesMode` are unit-tested, including the round trip and the legacy combination.
+
+### D-32. `SectionNav` is a nav shell; icons are chosen on the client
+
+- **API:** `SectionNav({ groups, currentGroup?, header?, label?, children })`. `groups` is `{ label, items: { key, label, href, icon: LucideIcon, standaloneLabel?, dot? }[] }[]`. The active item comes from `usePathname()`: the longest `href` that is a prefix of the path on a segment boundary. It wraps the page, because the phone trigger sits under the header and the sidebar sits beside the whole column.
+- **Tiers are CSS only.** The sidebar is `hidden lg:flex`, labels are `sr-only xl:not-sr-only`, and the trigger is `lg:hidden`, so the server HTML is right at every width (S8) and nothing flashes. `useTier()` only switches the rail's tooltips on at the desktop tier.
+- **Icons are components**, which can't be passed from the server layout to a client component, so `app/dj/[eventId]/(tabs)/DjSectionNav.tsx` (client) builds the groups. The server layout passes data: enabled apps, the Planning dot and the phase.
+- **Desktop rail:** each link has `aria-label` (with "(has updates)" when it has a dot) and a Base UI tooltip on the right. `components/ui/tooltip.tsx` is new, a thin shadcn-style wrapper.
+- **Phone drawer:** the trigger reads the current section's standalone label ("Event details") plus a chevron, and carries a dot when another section has one. The drawer slides from the left (`swipeDirection="left"`). The current phase's group is first. That group and the current section's group start expanded, and the others are collapsible buttons (`aria-expanded`). A folded group with a dot shows it on its heading. Picking an item navigates and closes. The list is a `BoundedList`, so it gets S13 edge cues if it scrolls.
+- `components/ui/drawer.tsx` gained a `side` prop (`bottom` default, or `left`) on `DrawerViewport`, `DrawerPopup` and `DrawerContent`. `RowEditor` is unchanged.
+- The pure part (`activeSectionKey`, `groupsWithFirst`) is `sectionNavModel.ts`, not `sectionNav.ts`, for the same macOS casing reason as D-15.
+- The Planning dot keeps `data-testid="planning-dot"`. The drawer renders its own copy only while open.
+
+### D-33. Where the relocated cards landed
+
+- **Live:** "Display rotation" (renamed from "Display") and "Spotify queue" sit in an `aside` beside the live controls at `xl`, and below them otherwise. `LivePanel`'s root is no longer a `<main>`; the page owns it.
+- **Export:** the Recap card (and its `CopyButton`) comes first, above the "coming soon" card.
+- **Details:** Event details, Join code, Apps, Guest pages, DJ footer and QR code (with the QR and header logos). The Guest pages card is now just the phase override, plus S9 links to where things moved: seating (Guests), requester names (Song Requests, only when enabled), display rotation and the Spotify queue (Live), and recap privacy (Export). The requester-names card links back to Event details for the phase.
+- Each moved card is a server component with its own inline server action, next to the UI it serves. The moved actions now call `requireDjOwnedEvent` first, as `RecapCard` already did. Saving the phase override revalidates the layout, because the phone drawer orders by phase.
+
+### D-34. Deviation: Song Requests is capped at reading width
+
+D-30 lists Song Requests as a full-width page. Today it's one link and the names form, so it uses `max-w-3xl` like the other form pages. Lift the cap when it gets a real list.
+
+### D-35. Flags from Wave 1C
+
+- **D-3 still applies:** `SectionNav`'s rendering, tooltips and drawer are covered by `e2e/dj-shell.spec.ts` (wide, desktop at 1100px, and phone at 390px), not component tests.
+- **Guests at 1280:** with the labelled sidebar, a docked editor leaves the guest list about 320px wide. That's better than D-24's 290px, and comfortable at 1440 (about 480px). The rail and editor widths weren't changed.
+- **"Event details" as a page title:** the tabs have no per-page heading, so the phone trigger is the only place the standalone label appears. If tabs get page headings, use `standaloneLabel`.
+- `e2e/all-night-display.spec.ts` now finds the announcement field by role: "Announcement seconds" sits on the same page and matched `getByLabel('Announcement')`.
+- Out of scope, as planned: the Planning workspace (03 option D, sub-tabs and the changes rail).
