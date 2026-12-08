@@ -4,7 +4,6 @@ import * as React from 'react'
 import { GripVertical } from 'lucide-react'
 import {
   DndContext,
-  closestCenter,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -14,6 +13,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Button } from '@/components/ui/button'
+import { edgeCrossingCollision } from '@/lib/dnd/edgeCrossingCollision'
 import type { Question } from '@/lib/domain/questionnaire'
 import { QuestionEditor, TYPE_LABELS, type MomentOption } from './QuestionEditor'
 
@@ -91,7 +91,7 @@ export function QuestionList({
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={edgeCrossingCollision} onDragEnd={handleDragEnd}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <ul aria-label="Questions" className="flex flex-col gap-2">
           {questions.map((q) => {
