@@ -33,24 +33,43 @@ function DrawerBackdrop({ className, ...props }: DrawerPrimitive.Backdrop.Props)
   )
 }
 
+// Which edge the drawer is attached to. Pair `left` with `swipeDirection="left"` on the root.
+type DrawerSide = "bottom" | "left"
+
 // Positions the sheet and hosts Base UI's swipe handling and touch scroll lock.
-function DrawerViewport({ className, ...props }: DrawerPrimitive.Viewport.Props) {
+function DrawerViewport({
+  className,
+  side = "bottom",
+  ...props
+}: DrawerPrimitive.Viewport.Props & { side?: DrawerSide }) {
   return (
     <DrawerPrimitive.Viewport
       data-slot="drawer-viewport"
-      className={cn("fixed inset-0 z-50 flex items-end justify-center", className)}
+      className={cn(
+        "fixed inset-0 z-50 flex",
+        side === "bottom" ? "items-end justify-center" : "items-stretch justify-start",
+        className
+      )}
       {...props}
     />
   )
 }
 
-function DrawerPopup({ className, ...props }: DrawerPrimitive.Popup.Props) {
+const popupBySide: Record<DrawerSide, string> = {
+  bottom:
+    "max-h-[85dvh] w-full rounded-t-2xl pb-[env(safe-area-inset-bottom,0px)] [transform:translateY(var(--drawer-swipe-movement-y,0px))] data-starting-style:[transform:translateY(100%)] data-ending-style:[transform:translateY(100%)]",
+  left:
+    "h-full w-72 max-w-[calc(100vw-3rem)] rounded-r-2xl pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] [transform:translateX(var(--drawer-swipe-movement-x,0px))] data-starting-style:[transform:translateX(-100%)] data-ending-style:[transform:translateX(-100%)]",
+}
+
+function DrawerPopup({ className, side = "bottom", ...props }: DrawerPrimitive.Popup.Props & { side?: DrawerSide }) {
   return (
     <DrawerPrimitive.Popup
       data-slot="drawer-popup"
       className={cn(
-        "flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-popover pb-[env(safe-area-inset-bottom,0px)] text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
-        "[transform:translateY(var(--drawer-swipe-movement-y,0px))] transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-swiping:select-none data-starting-style:[transform:translateY(100%)] data-ending-style:[transform:translateY(100%)]",
+        "flex flex-col bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+        "transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-swiping:select-none",
+        popupBySide[side],
         className
       )}
       {...props}
@@ -69,20 +88,21 @@ function DrawerHandle({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-// Bottom sheet: portal, backdrop, viewport, popup and drag handle in one.
-// `children` sit inside Base UI's Drawer.Content, which keeps text selectable
-// without starting a swipe.
+// Bottom sheet (or left drawer): portal, backdrop, viewport, popup and drag handle
+// in one. `children` sit inside Base UI's Drawer.Content, which keeps text
+// selectable without starting a swipe.
 function DrawerContent({
   className,
   children,
-  showHandle = true,
+  side = "bottom",
+  showHandle = side === "bottom",
   ...props
-}: DrawerPrimitive.Popup.Props & { showHandle?: boolean }) {
+}: DrawerPrimitive.Popup.Props & { side?: DrawerSide; showHandle?: boolean }) {
   return (
     <DrawerPortal>
       <DrawerBackdrop />
-      <DrawerViewport>
-        <DrawerPopup className={className} {...props}>
+      <DrawerViewport side={side}>
+        <DrawerPopup side={side} className={className} {...props}>
           {showHandle && <DrawerHandle />}
           <DrawerPrimitive.Content data-slot="drawer-content" className="flex min-h-0 flex-1 flex-col">
             {children}
