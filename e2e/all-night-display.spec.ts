@@ -82,19 +82,19 @@ test('trivia takes over, shows standings, and hands the screen back', async ({ b
   // The session is created after the display loaded; a pending one changes nothing.
   await loginAsDj(page, seededEvent.djEmail)
   await page.goto(`/dj/${eventId}/session`)
-  await expect(page.getByRole('heading', { name: /^Session:/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Trivia', level: 1 })).toBeVisible()
   await expect(display.getByText('Scan to find your table')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Next question' }).click()
+  await page.getByRole('button', { name: 'Start trivia' }).click()
   await expect(heading(display, 'What is 2+2?')).toBeVisible()
-  await expect(display.getByText('0 / 2 tables have answered')).toBeVisible()
+  await expect(display.getByText('0 / 2 tables answered')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Reveal' }).click()
+  await page.getByRole('button', { name: 'Reveal answer' }).click()
   await expect(display.getByText('Correct answer: option 2')).toBeVisible()
   await expect(heading(display, 'Leaderboard')).toBeVisible({ timeout: 20_000 })
 
-  await page.getByRole('button', { name: 'Next question' }).click()
-  await expect(page.getByRole('heading', { name: 'Session: finished' })).toBeVisible()
+  await page.getByRole('button', { name: 'Finish trivia' }).click()
+  await expect(page.getByRole('button', { name: 'Trivia finished' })).toBeDisabled()
   await expect(heading(display, 'Leaderboard')).toBeVisible()
 
   // Age the finish time (set by the database) past the 2 minutes.

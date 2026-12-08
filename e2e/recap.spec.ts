@@ -2,7 +2,14 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
-import { seedQuestion, seedSession, seedSongRequest, setSessionStatus, updateSeededEvent } from './helpers/seed'
+import {
+  seedQuestion,
+  seedSession,
+  seedSongRequest,
+  setQuestionRevealed,
+  setSessionStatus,
+  updateSeededEvent,
+} from './helpers/seed'
 import { loginAsDj } from './helpers/djLogin'
 
 const HOUR = 60 * 60 * 1000
@@ -87,7 +94,9 @@ test('ending switches open pages, shows the recap and refuses new input; reopeni
   expect(refusedRequest.status()).toBe(409)
   const refusedVote = await page.request.post(`/api/requests/${pendingId}/vote`, { data: { voterId } })
   expect(refusedVote.status()).toBe(409)
-  // The session is still running, so only the end can refuse this.
+  // The session is still running and (0058) the question must be unrevealed, so only
+  // the end can refuse this.
+  await setQuestionRevealed(question.id, false)
   const refusedAnswer = await page.request.post('/api/answers', { data: { ...answer, voterId: randomUUID() } })
   expect(refusedAnswer.status()).toBe(409)
 

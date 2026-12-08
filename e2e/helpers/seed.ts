@@ -176,6 +176,20 @@ export async function setSessionStatus(sessionId: string, status: 'running' | 'r
   if (error) throw error
 }
 
+export async function sessionIdForEvent(eventId: string): Promise<string> {
+  const { data, error } = await serviceClient().from('sessions').select('id').eq('event_id', eventId).single()
+  if (error) throw error
+  return data.id
+}
+
+export async function setQuestionRevealed(questionId: string, revealed = true): Promise<void> {
+  const { error } = await serviceClient()
+    .from('questions')
+    .update({ revealed_at: revealed ? new Date().toISOString() : null })
+    .eq('id', questionId)
+  if (error) throw error
+}
+
 export async function setGuestTable(guestId: string, tableId: string): Promise<void> {
   const { error } = await serviceClient().from('guests').update({ table_id: tableId }).eq('id', guestId)
   if (error) throw error
