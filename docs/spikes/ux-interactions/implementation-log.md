@@ -80,6 +80,13 @@ The edge cues are a CSS `mask-image` gradient on the scroll container, not a col
 - `QuestionForm`'s **Delete** button deletes the open question with no confirmation, which breaks S14. It doesn't import `alert-dialog`, so the migration didn't touch it.
 - The ESLint rule covers `app/**` only. Shared components in `components/*` can still import the raw primitives.
 
+### D-14. `useUrlSelection` writes with `history.replaceState` (orchestrator)
+
+Supersedes the `router.replace` call in D-10. The setter now calls `window.history.replaceState(null, '', url)`. The Next 16 docs (`01-getting-started/04-linking-and-navigating.md`, "Native History API") state that `pushState` and `replaceState` are integrated into the router, so `useSearchParams` and `usePathname` update, and no server request is made. Opening or closing a row no longer re-renders the page's server components or re-runs their fetches.
+- It still never pushes (S7), and still goes through `withParam`.
+- The setter reads `window.location.search` at call time, not the rendered `searchParams`, so two setters called in the same tick (close the table editor, open a guest) don't overwrite each other.
+- A param the server needs to read must not use this hook: the server never sees the change until the next navigation or refresh.
+
 ### D-15. `FallbackStep` is a hook plus a toggle, not a wrapper component
 
 A component taking primary, fallback and commit slots would need render props for each field (ref, key handlers, `enterKeyHint`) and still leave layout to the caller. Instead:
