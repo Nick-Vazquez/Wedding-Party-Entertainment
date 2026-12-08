@@ -97,6 +97,7 @@ export async function teardownEvent(seeded: { eventId: string; djUserId: string 
 export async function updateSeededEvent(
   eventId: string,
   patch: {
+    name?: string
     starts_at?: string
     ended_at?: string | null
     timezone?: string
@@ -357,4 +358,30 @@ export async function spotifyTokenRowCount(djUserId: string): Promise<number> {
   const { data, error } = await serviceClient().from('dj_spotify_tokens').select('dj_user_id').eq('dj_user_id', djUserId)
   if (error) throw error
   return data.length
+}
+
+export async function seedPreEventRequest(
+  eventId: string,
+  title: string,
+  opts: { status?: 'pending' | 'accepted' | 'played'; preEvent?: boolean; votes?: number } = {}
+): Promise<void> {
+  const supabase = serviceClient()
+  const { data, error } = await supabase
+    .from('song_requests')
+    .insert({
+      event_id: eventId,
+      spotify_track_id: crypto.randomUUID(),
+      title,
+      artist: 'Guest Artist',
+      status: opts.status ?? 'accepted',
+      pre_event: opts.preEvent ?? true,
+    })
+    .select('id')
+    .single()
+  if (error) throw error
+  if (!opts.votes) return
+  const { error: voteError } = await supabase
+    .from('request_votes')
+    .insert(Array.from({ length: opts.votes }, () => ({ request_id: data.id, voter_id: crypto.randomUUID() })))
+  if (voteError) throw voteError
 }
