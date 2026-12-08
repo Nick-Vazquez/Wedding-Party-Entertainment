@@ -9,6 +9,8 @@ A design pass on mobile web interaction problems. Each problem gets the same tre
 | 01 | [Song entry: manual entry as a reversible next step](01-song-entry.md) | Direction decided, details open |
 | 02 | [Guests pane: bounded list, search, tables move in](02-guests-pane.md) | Decided; mobile table filter is a follow-up |
 | 03 | [DJ web layout: using desktop width for pre-event planning](03-dj-web-layout.md) | Decided |
+| 04 | [Trivia host controls: one primary step, deliberate navigation, answered-table avatars](04-trivia-host-controls.md) | Decided |
+| 05 | [Mobile table filter on the Guests pane](05-mobile-table-filter.md) | Decided |
 
 Also: [device QA checklist](device-qa-checklist.md), for behaviour only visible on real phones.
 

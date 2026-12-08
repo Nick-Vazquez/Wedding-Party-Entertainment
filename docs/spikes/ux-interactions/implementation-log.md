@@ -247,3 +247,19 @@ Found in review. This refines D-23.
 - **Before:** opening another row while the editor was dirty reset `dirty` and remounted the editor body. The draft was lost silently, and it was easy to hit at desktop and wide, where the list stays clickable beside the editor. Separately, a successful rename never cleared `dirty`, so leaving afterwards raised a false "unsaved changes" prompt.
 - **Now:** switching to a different row while dirty asks "Discard unsaved changes?" first (a native `confirm`, consistent with the S7 `beforeunload` guard). A successful rename clears `dirty`.
 - Closing with ✕ or Escape still discards without asking. Closing is a deliberate exit, while tapping a neighbouring row isn't.
+
+## Wave 2
+
+The goal covers every work item in this folder, so this branch also builds the Planning workspace (03, option D, plus triage 01), the trivia host controls (triage 02 and 04) and the phone table filter (02, decision 6).
+
+### D-38. Trivia host controls designed from the triage docs
+
+Triage 02 and 04 had diagnoses but no interaction design, so [04-trivia-host-controls](04-trivia-host-controls.md) was written for them:
+- One state-labelled primary button (S15).
+- Previous, Skip and a question list for deliberate navigation, with no confirmation modal because they're reversible.
+- Going to a revealed question lands view-only, and the vote RPC also rejects votes on revealed questions.
+- Answered-table avatars with a ✓ or ✗ badge (S16), built by one domain helper shared with the display snapshot.
+
+### D-39. Phone table filter is a chip row
+
+[05-mobile-table-filter](05-mobile-table-filter.md) picks a horizontal chip row over a filter sheet or the native select: one tap, and the state is always visible. The filter is shared across tiers, which replaces D-21's "ignored on phone". The "search filters as you type" candidate is adopted as S17, with AND composition. Guest song request search stays submit-to-search because it hits an external, rate-limited catalog.

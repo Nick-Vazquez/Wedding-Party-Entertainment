@@ -239,6 +239,38 @@ components/ui/           raw primitives (shadcn on @base-ui/react)
 
 ---
 
+## S15. One state-labelled primary action for a sequence — Adopted 2026-12-08
+
+**Source:** [04-trivia-host-controls](04-trivia-host-controls.md)
+
+**Rule:**
+- A screen that walks through a sequence has **one** primary button, labelled with what it will do next ("Reveal answer", "Next question"), never with the current state.
+- It stays in a fixed place: sticky at the bottom on Phone, inline from `lg` up.
+- Leaving the sequence (back, skip, jump) uses separate secondary controls. They look weaker, are labelled for what they do, and never occupy the primary's slot.
+- Non-destructive navigation doesn't need a confirmation modal. Separation and labelling are the guard.
+
+---
+
+## S16. Live status never relies on colour alone — Adopted 2026-12-08
+
+**Source:** [04-trivia-host-controls](04-trivia-host-controls.md). Promotes the triage pattern "never use colour alone for status".
+
+**Rule:** live status (correct or incorrect, answered, on air) pairs a semantic colour token with an icon or text and carries an accessible name ("Table 3, correct"). It must read on a projector and to colour-blind users.
+
+---
+
+## S17. Search filters as you type — Adopted 2026-12-08
+
+**Source:** [02-guests-pane](02-guests-pane.md), D3; [05-mobile-table-filter](05-mobile-table-filter.md)
+
+**Rule:**
+- An admin list filter matches case- and accent-insensitively on substrings and has no submit button.
+- It uses an S1 clear, and offers "Add "{q}"" when nothing matches.
+- It composes with other active filters using AND. Counts and empty states describe the combination.
+- Doesn't apply to searches against external, rate-limited services (the guest song request search).
+
+---
+
 ## Candidate standards (not yet decided)
 
 - **Never drop input silently.** A rejected entry (duplicate, over a limit) says why. From 01, D3: `SongListInput` drops duplicates silently today.
@@ -247,4 +279,3 @@ components/ui/           raw primitives (shadcn on @base-ui/react)
 - **No unlabelled icon-only controls**, except the universal clear (`⊗`) and close (`✕`). From S2 and S6.
 - **Empty states point to the fix.** For example, Trivia with no tables links to Guests → Tables. From 02, D5.
 - **List headers summarise state.** For example "142 · 9 unassigned", or "8 guests" on a table. From 02.
-- **Search filters as you type.** An admin list filter matches case- and accent-insensitively on substrings, has no submit button, uses an S1 clear, and offers "Add "{q}"" when nothing matches. From 02, D3. The guest request search (`RequestsPlayClient`) still uses submit-to-search: decide whether it follows.
