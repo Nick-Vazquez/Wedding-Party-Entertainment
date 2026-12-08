@@ -1,0 +1,81 @@
+# UX interactions: implementation log
+
+Branch `worktree-ux-interactions`, started 2026-12-07. Implements docs 01–03 and standards S1–S14 in one worktree.
+
+## Scope
+
+| Wave | Work | Source |
+|---|---|---|
+| 0 | `components/patterns/` building blocks, the drawer primitive, the ESLint layering rule, and the natural-sort comparator | S12, triage 03 |
+| 1A | Song entry: `FallbackStep`, `SongPicker` rewrite, S1 clear on the request pane and Live track search | 01 |
+| 1B | Guests pane: tables and seating publish move in, table rename and delete, search, bounded list, row editor | 02 |
+| 1C | DJ shell: grouped section nav, phase-based default tab, Settings renamed Details, D6 relocations except tables and seating (1B owns those) | 03 |
+
+Out of scope for this branch: the Planning workspace (03 option D, sub-tabs and changes rail), triage 01 (questionnaire answers, folds into the Planning workspace), triage 02 and 04 (trivia host controls, which have no design doc yet), and the mobile table filter (02 follow-up).
+
+## Decisions
+
+Decisions the user made are marked **(user)**. The rest were made during implementation and are open to review.
+
+### D-1. Artist stays required (user, 2026-12-07)
+
+Doc 01, D3 resolved as **option C**: `songRefSchema.artist` stays `min(1)` and `sameSong` is unchanged. The UI still uses the progressive reveal (S2), but `Add` stays disabled until the artist has a value. Because of that:
+- The artist field is labelled **Artist**, not "Artist (optional)".
+- A disabled `Add` button needs a visible reason. A hint under the field reads "Add the artist to save a song that isn't in the catalog" while the artist is empty.
+- D1 (labelled arrows `Manual →` / `← Search`) and D4 (a typed artist refines the catalog search) are adopted as the doc recommends.
+- S1 and S2 are promoted to Adopted.
+
+### D-2. One worktree, sequential waves (user, 2026-12-07)
+
+The work lands as one branch. Waves run in order (0, 1A, 1B, 1C) rather than in parallel worktrees. 1B and 1C both edit the Settings page, so ordering them also avoids a merge.
+
+### D-3. Building-block behaviour is tested as pure logic
+
+The repo has no DOM test environment: vitest runs with `environment: 'node'`, and there's no jsdom or Testing Library. Adding one means new dev dependencies and a second test environment, so it's left as a separate decision. For now:
+- Every building block keeps its behaviour (state transitions, filtering, tier resolution) in a pure module next to it, tested in node. Examples: the song-entry step reducer, the guest filter, `naturalCompare`, and the tier-from-width mapping.
+- Rendering and wiring are covered by the existing Playwright e2e suite where flows change.
+- **Flag:** the component tests the docs list (RowEditor breakpoint switch, the SongPicker focus moves) are not written. Revisit if a DOM environment is added.
+
+### D-4. Baseline lint errors are not in scope
+
+`main` has 12 lint errors (QuestionForm, GuestGate, app/page, DisplayClient, e2e fixtures). This branch must not add any. It doesn't fix the existing ones unless it touches those lines anyway.
+
+### D-5. `ConfirmDestructive` takes a callback or a server action
+
+Props are a union: `onConfirm` (client callback, awaited, dialog closes on success) or `formAction` plus `fields` (hidden inputs). The form mode reuses `ActionForm`, so an `{ error }` result shows inside the dialog, and the dialog closes on success. That covers both existing uses: trivia question delete (client callback) and guest remove (server action in a server component). `consequence` renders in a `<div>`, so it can hold more than one paragraph. The pattern depends on `components/ActionForm`, a shared component that sits beside `ui`, not in `app`.
+
+### D-6. `ClearableInput` styles the input; the wrapper has its own prop
+
+`className` goes to the `<input>`, so it drops in where `Input` was. Layout classes for the parent's flex or grid (`flex-1`, `basis-48`) go in `containerClassName`. Height is `h-11` below `lg` and `h-8` from `lg` up, matching the existing inputs on desktop. The clear button stays in the tab order.
+
+### D-7. `RowEditor` docks through context, and switching tiers remounts it
+
+`RowEditorLayout` provides a "docked" context only at the wide tier. `RowEditor` renders inline when docked, and otherwise portals a sheet (phone) or an overlay panel (desktop). A `RowEditor` used at wide outside a layout falls back to the overlay panel. The layout's tree shape doesn't change when `editorOpen` changes, so the list keeps its state.
+- Crossing a tier (for example rotating a tablet) remounts the editor's children. Drafts that must survive that belong in state above `RowEditor`, or in the URL.
+- The desktop panel is a non-modal Base UI Dialog with `disablePointerDismissal`. The list stays usable, and clicking another row switches the panel instead of closing it.
+- Every mode has a ✕ (`aria-label="Close"`). `onClose` can fire from several paths (✕, Escape, swipe, Android back), so it's guarded to fire once per open; callers should still make it idempotent.
+
+### D-8. `CloseWatcher` is only added where Base UI doesn't add one
+
+Base UI 1.9's `Drawer.Root` already creates a `CloseWatcher` on Android. `RowEditor` creates its own (`useCloseWatcher`) only for the panel and docked modes, so the sheet never has two. In the docked mode without `CloseWatcher` support, Escape inside the panel closes it. **For 1A:** a `CloseWatcher` turns any unhandled Escape on the page into a close request. `FallbackStep` must call `preventDefault()` on the Escape it handles, or Escape in the song field will also close an open editor.
+
+### D-9. `useKeyboardInset` is built as specified, and Base UI has an alternative
+
+`useKeyboardInset` computes `innerHeight - visualViewport.height - visualViewport.offsetTop`, applies it as the sheet's bottom margin, and scrolls the focused field into view. Base UI 1.9 also ships `Drawer.VirtualKeyboardProvider` (sets `--drawer-keyboard-inset` on `Drawer.Viewport`), which handles more WebKit edge cases. If device QA shows problems, swap the hook for the provider. Don't use both, or the sheet lifts twice.
+
+### D-10. `useUrlSelection` uses `router.replace`, which costs a server round trip
+
+As pinned, the setter calls `router.replace(…, { scroll: false })`. On dynamic routes (all of `app/dj`), each replace re-renders the page's server components, re-running its data fetches, every time a row opens or closes. In this Next version `window.history.replaceState` is integrated with the router, so `useSearchParams` still updates, with no server request. Switch if opening a row feels slow, unless the server needs the param. The app has partial prerendering on, so a component calling `useSearchParams` needs a `<Suspense>` boundary.
+
+### D-11. Natural sort with a fixed locale, applied after the fetch
+
+`naturalCompare` uses `Intl.Collator('en', { numeric: true, sensitivity: 'base' })`. The locale is fixed so the server and browser sort the same way. Labels starting with digits sort before labels starting with letters (`1, 2, 10, Head table, Table 3, Table 12`). `listTablesForEvent` drops `.order('label')` and sorts after the fetch. Every table list reads from it, and nothing re-sorts tables on the client. The leaderboard tie-break uses it too.
+
+### D-12. `BoundedList` fades with a mask
+
+The edge cues are a CSS `mask-image` gradient on the scroll container, not a coloured overlay, so they work on any background (card, page, popover). The scroll region is a focusable `role="region"` using the `aria-label` prop, so it can be scrolled from the keyboard.
+
+### D-13. Gaps noticed, not fixed in Wave 0
+
+- `QuestionForm`'s **Delete** button deletes the open question with no confirmation, which breaks S14. It doesn't import `alert-dialog`, so the migration didn't touch it.
+- The ESLint rule covers `app/**` only. Shared components in `components/*` can still import the raw primitives.
