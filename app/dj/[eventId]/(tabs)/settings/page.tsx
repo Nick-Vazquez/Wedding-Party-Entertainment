@@ -1,7 +1,6 @@
-import { createTable, listTablesForEvent, updateTableFloorplanUrl } from '@/lib/db/tables'
 import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
 import { getEnabledApps, setEnabledApps, type AppKey } from '@/lib/db/eventApps'
-import { uploadFloorplan } from '@/lib/storage/floorplans'
+import { checkImage, MAX_LOGO_BYTES } from '@/lib/storage/checkImage'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
 import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails, updateEventBranding } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
@@ -22,17 +21,6 @@ import { ActionForm, SubmitButton, type ActionResult } from '@/components/Action
 
 export const instant = false
 
-const MAX_FLOORPLAN_BYTES = 8 * 1024 * 1024
-const MAX_LOGO_BYTES = 4 * 1024 * 1024
-
-// The `required` attribute on a file input is only enforced client-side; a direct
-// form submission can still arrive with no file at all.
-function checkImage(file: FormDataEntryValue | null, kind: string, maxBytes: number): string | File {
-  if (!(file instanceof File) || file.size === 0) return `Please choose a ${kind} image to upload.`
-  if (file.size > maxBytes) return `${kind[0].toUpperCase()}${kind.slice(1)} image is too large (max ${maxBytes / 1024 / 1024}MB).`
-  return file
-}
-
 // Every form here reports inline through ActionForm and refreshes instead of
 // redirecting, so saving one card never discards unsaved edits in another.
 export default async function SettingsPage({ params }: { params: Promise<{ eventId: string }> }) {
@@ -40,7 +28,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
 
   const { event, userId, supabase } = await requireDjOwnedEvent(eventId)
 
-  const tables = await listTablesForEvent(eventId)
   const enabledApps = await getEnabledApps(eventId)
 
   const { data: eventSettings } = await supabase
@@ -71,11 +58,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
 
   async function setGuestPagesAction(formData: FormData): Promise<ActionResult> {
     'use server'
-    // Parsing applies the default to an unknown override.
+    // Parsing applies the default to an unknown override. Seating published has its
+    // own action on the Guests tab; this patch leaves it alone (S9).
     const { phaseOverride } = parseBranding({ phaseOverride: formData.get('phaseOverride') })
     await updateEventBranding(eventId, {
       phaseOverride,
-      seatingPublished: formData.get('seatingPublished') === 'on',
       preEventRequesterNames: formData.get('preEventRequesterNames') === 'on',
     })
     refresh()
@@ -92,24 +79,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
       announcementSeconds: number('announcementSeconds'),
     })
     await updateEventBranding(eventId, { rotationScenes, welcomeSeconds, nowPlayingSeconds, announcementSeconds })
-    refresh()
-  }
-
-  async function addTableAction(formData: FormData): Promise<ActionResult> {
-    'use server'
-    await createTable(eventId, String(formData.get('label') ?? ''))
-    refresh()
-  }
-
-  async function uploadFloorplanAction(formData: FormData): Promise<ActionResult> {
-    'use server'
-    const tableId = String(formData.get('tableId') ?? '')
-    const file = checkImage(formData.get('file'), 'floorplan', MAX_FLOORPLAN_BYTES)
-    if (typeof file === 'string') return { error: file }
-    // userId is already verified non-null above (redirect otherwise);
-    // reuse it instead of a second auth.getUser() round trip.
-    const url = await uploadFloorplan(file, userId)
-    await updateTableFloorplanUrl(tableId, url)
     refresh()
   }
 
@@ -210,42 +179,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
         </CardContent>
       </Card>
 
-      {/* Tables come early: trivia and seating both need them. */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Tables</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <ul className="flex flex-col gap-3">
-            {tables.map((t) => (
-              <li key={t.id} className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span>{t.label}</span>
-                  {t.floorplanUrl ? (
-                    <img src={t.floorplanUrl} alt={`${t.label} floorplan`} width={120} />
-                  ) : (
-                    <span className="text-muted-foreground">no map yet</span>
-                  )}
-                </div>
-                <ActionForm
-                  action={uploadFloorplanAction}
-                  successMessage="Floorplan uploaded."
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  <input type="hidden" name="tableId" value={t.id} />
-                  <Input type="file" name="file" accept="image/*" required className="h-auto min-w-0 flex-1 basis-48" />
-                  <SubmitButton variant="outline" pendingText="Uploading…">Upload floorplan</SubmitButton>
-                </ActionForm>
-              </li>
-            ))}
-          </ul>
-          <ActionForm action={addTableAction} successMessage="Table added." className="flex flex-wrap items-center gap-2">
-            <Input name="label" placeholder="Table label" required className="min-w-0 flex-1 basis-40" />
-            <SubmitButton pendingText="Adding…">Add table</SubmitButton>
-          </ActionForm>
-        </CardContent>
-      </Card>
-
       <Card>
         <CardHeader>
           <CardTitle>Guest pages</CardTitle>
@@ -253,7 +186,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
         <CardContent>
           <ActionForm action={setGuestPagesAction} className="flex flex-col gap-3">
             {/* Keyed so the uncontrolled defaults follow a save; inside the form so its message survives. */}
-            <Fragment key={`${branding.phaseOverride}-${branding.seatingPublished}-${branding.preEventRequesterNames}`}>
+            <Fragment key={`${branding.phaseOverride}-${branding.preEventRequesterNames}`}>
               <Label>
                 Phase
                 <select
@@ -271,15 +204,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
               <Label>
                 <input
                   type="checkbox"
-                  name="seatingPublished"
-                  defaultChecked={branding.seatingPublished}
-                  className="size-4"
-                />
-                Seating published
-              </Label>
-              <Label>
-                <input
-                  type="checkbox"
                   name="preEventRequesterNames"
                   defaultChecked={branding.preEventRequesterNames}
                   className="size-4"
@@ -289,6 +213,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
             </Fragment>
             <SubmitButton className="self-start">Save guest pages</SubmitButton>
           </ActionForm>
+          <Link href={`/dj/${eventId}/guests`} className="mt-3 inline-block text-sm text-muted-foreground hover:underline">
+            Publish seating from Guests
+          </Link>
         </CardContent>
       </Card>
 
