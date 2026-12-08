@@ -4,6 +4,13 @@ import type { SongRef } from './songRef'
 
 export type ExportSection = 'run_of_show' | 'must_play' | 'requests' | 'do_not_play'
 
+export const EXPORT_SECTIONS: { key: ExportSection; label: string }[] = [
+  { key: 'run_of_show', label: 'Run of show' },
+  { key: 'must_play', label: 'Must-play' },
+  { key: 'requests', label: 'Requests' },
+  { key: 'do_not_play', label: 'Do not play' },
+]
+
 export type ExportRow = {
   section: ExportSection
   order: number
