@@ -58,7 +58,7 @@ async function openGuest(browser: Browser, event: SeededEvent) {
 async function requestViaUi(page: Page, track: ReturnType<typeof uniqueTrack>) {
   await page.route('**/api/music/search*', (route) => route.fulfill({ json: { tracks: [track] } }))
   await page.getByPlaceholder('Search for a song...').fill(track.title)
-  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('button', { name: 'Request', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Requested!' })).toBeVisible()
 }

@@ -9,7 +9,7 @@ import { RequestList } from '@/components/RequestList'
 import { TrackTitle } from '@/components/TrackTitle'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { ClearableInput } from '@/components/patterns/ClearableInput'
 import { useDeviceState, useVoterId } from '@/components/useDeviceState'
 import type { RankedRequest } from '@/components/RequestRow'
 import type { Track } from '@/lib/domain/musicCatalog'
@@ -123,10 +123,16 @@ export default function RequestsPlayClient({
       <h1 className="text-xl font-semibold">Request a song</h1>
       {device && <RequesterName eventCode={eventCode} name={device.guestName} onSave={update} />}
       <form onSubmit={search} className="flex gap-2">
-        <Input
+        <ClearableInput
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onValueChange={setQuery}
+          clearLabel="Clear song search"
+          onClear={() => {
+            setResults([])
+            setSearchError(false)
+          }}
           placeholder="Search for a song..."
+          containerClassName="flex-1"
         />
         <Button type="submit" disabled={searching}>
           Search
