@@ -6,11 +6,11 @@ import { useTier } from '@/components/patterns/useTier'
 import { useUrlSelection } from '@/components/patterns/useUrlSelection'
 import {
   ALL_GUESTS,
-  UNASSIGNED,
   filterByTable,
   filterGuests,
   guestCountsByTable,
   plural,
+  resolveTableFilter,
   tableDisplayName,
   unassignedCount,
   type TableFilter,
@@ -23,7 +23,8 @@ import type { Guest, GuestsActions, Table } from './types'
 type Target = { kind: 'guest' | 'table'; id: string }
 
 // Doc 02. Guests and tables load eagerly on the server; search and the table filter
-// run here (D1). The open row is URL state (S7); search and filter are client state (D-21).
+// run here (D1) and compose with AND (S17). The open row is URL state (S7); search and
+// filter are client state (D-21).
 export function GuestsWorkspace({
   seating,
   tables,
@@ -46,10 +47,9 @@ export function GuestsWorkspace({
   const counts = useMemo(() => guestCountsByTable(guests), [guests])
   const unassigned = useMemo(() => unassignedCount(guests, new Set(tableLabels.keys())), [guests, tableLabels])
 
-  // Phones have no table filter yet (02 decision 6), so a filter picked at a wider tier
-  // doesn't silently hide guests there. A deleted table's filter falls back to all.
-  const filterValid = filter === ALL_GUESTS || filter === UNASSIGNED || tableLabels.has(filter)
-  const activeFilter = tier === 'phone' || !filterValid ? ALL_GUESTS : filter
+  // Doc 05: one filter for every tier (chip row, select, rail), so resizing or rotating
+  // keeps it. A deleted table's filter falls back to all.
+  const activeFilter = resolveTableFilter(filter, new Set(tableLabels.keys()))
   const visible = useMemo(
     () => filterGuests(filterByTable(guests, activeFilter), tableLabels, query),
     [guests, activeFilter, tableLabels, query]
@@ -159,7 +159,7 @@ export function GuestsWorkspace({
           visible={visible}
           query={query}
           onQuery={setQuery}
-          showFilterSelect={tier === 'desktop'}
+          filterControl={tier === 'phone' ? 'chips' : tier === 'desktop' ? 'select' : null}
           filter={activeFilter}
           onFilter={setFilter}
           addGuest={actions.addGuest}

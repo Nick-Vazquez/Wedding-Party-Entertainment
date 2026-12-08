@@ -64,3 +64,43 @@ export function unassignConsequence(seated: number): string {
   if (seated === 0) return 'No guests are seated here.'
   return `${plural(seated, 'guest')} will be unassigned.`
 }
+
+// A filter on a table that no longer exists (deleted while active) falls back to all.
+export function resolveTableFilter(filter: TableFilter, tableIds: Set<string>): TableFilter {
+  return filter === ALL_GUESTS || filter === UNASSIGNED || tableIds.has(filter) ? filter : ALL_GUESTS
+}
+
+/** What the table filter narrows to, for copy. */
+export type FilterScope = { kind: 'all' } | { kind: 'unassigned' } | { kind: 'table'; label: string }
+
+export function filterScope(filter: TableFilter, tableLabels: Map<string, string>): FilterScope {
+  if (filter === UNASSIGNED) return { kind: 'unassigned' }
+  const label = filter === ALL_GUESTS ? undefined : tableLabels.get(filter)
+  return label === undefined ? { kind: 'all' } : { kind: 'table', label }
+}
+
+function scopeNoun(scope: FilterScope): string {
+  return scope.kind === 'unassigned' ? 'unassigned guest' : 'guest'
+}
+
+function scopeWhere(scope: FilterScope): string {
+  return scope.kind === 'table' ? ` at ${tableDisplayName(scope.label)}` : ''
+}
+
+// S17: the count under the heading describes the table filter AND the search together.
+// Null when nothing narrows the list (the heading already counts everyone).
+export function filterSummary(shown: number, scope: FilterScope, q: string): string | null {
+  const query = q.trim()
+  if (scope.kind === 'all' && !query) return null
+  const matching = query ? ` matching "${query}"` : ''
+  return `Showing ${plural(shown, scopeNoun(scope))}${scopeWhere(scope)}${matching}`
+}
+
+// S17: the empty state names the same combination ("No guests at Table 4 match "ana"").
+export function emptyGuestsMessage(total: number, scope: FilterScope, q: string): string {
+  const query = q.trim()
+  if (query) return `No ${scopeNoun(scope)}s${scopeWhere(scope)} match "${query}"`
+  if (scope.kind === 'unassigned' && total > 0) return 'Everyone has a table.'
+  if (scope.kind === 'table' && total > 0) return `Nobody is seated at ${tableDisplayName(scope.label)} yet.`
+  return 'No guests yet. Add the first one above.'
+}

@@ -155,3 +155,57 @@ test('desktop tier: the rail collapses to a filter select, the editor overlays',
   await expect(page.getByRole('dialog', { name: 'José Ortiz' })).toHaveCount(0)
   await expect(page).not.toHaveURL(/guest=/)
 })
+
+test('phone: the table chip row filters, composes with search, and survives a resize to desktop', async ({
+  page,
+  seededEvent,
+}) => {
+  const { eventId, djEmail, tables } = seededEvent
+  const [one, two] = tables
+  await seedGuest(eventId, 'Ana Álvarez', one.id)
+  await seedGuest(eventId, 'Andy Ng', two.id)
+  await seedGuest(eventId, 'Ben Brooks')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await loginAsDj(page, djEmail)
+  await page.goto(`/dj/${eventId}/guests`)
+
+  const list = guestList(page)
+  const chips = page.getByRole('group', { name: 'Filter guests by table' })
+  const all = chips.getByRole('button', { name: 'All, 3 guests' })
+  const twoChip = chips.getByRole('button', { name: `${two.label}, 1 guest` })
+  await expect(all).toHaveAttribute('aria-pressed', 'true')
+  await expect(chips.getByRole('button', { name: 'Unassigned, 1 guest' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Filter by table' })).toHaveCount(0)
+  // 44px touch targets.
+  expect((await twoChip.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+
+  await twoChip.click()
+  await expect(twoChip).toHaveAttribute('aria-pressed', 'true')
+  await expect(all).toHaveAttribute('aria-pressed', 'false')
+  await expect(list.getByRole('button')).toHaveCount(1)
+  await expect(list.getByRole('button', { name: /Andy Ng/ })).toBeVisible()
+  await expect(page.getByText(`Showing 1 guest at ${two.label}`)).toBeVisible()
+
+  // S17: the search narrows within the table, and the copy names both.
+  const search = page.getByRole('textbox', { name: 'Search guests or tables' })
+  await search.fill('ana')
+  await expect(list.getByText(`No guests at ${two.label} match "ana"`)).toBeVisible()
+  await expect(page.getByText(`Showing 0 guests at ${two.label} matching "ana"`)).toBeVisible()
+  // The add shortcut pre-selects the filtered table.
+  await list.getByRole('button', { name: 'Add "ana" as a guest' }).click()
+  await expect(page.getByRole('textbox', { name: 'Guest name' })).toHaveValue('ana')
+  await expect(page.getByRole('combobox', { name: 'Table', exact: true })).toHaveValue(two.id)
+
+  await search.fill('an')
+  await expect(list.getByRole('button')).toHaveCount(1)
+  await all.click()
+  await expect(list.getByRole('button')).toHaveCount(2)
+
+  // One filter across tiers: the desktop select shows the table picked on phone.
+  await search.fill('')
+  await twoChip.click()
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect(page.getByRole('combobox', { name: 'Filter by table' })).toHaveValue(two.id)
+  await expect(chips).toHaveCount(0)
+  await expect(list.getByRole('button')).toHaveCount(1)
+})
