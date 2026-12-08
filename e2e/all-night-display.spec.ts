@@ -33,7 +33,7 @@ test('the display runs without a session and follows the live panel', async ({ b
   await expect(heading(display, 'Leaderboard')).toBeVisible()
 
   // An announcement appears within 2 seconds, and can be taken down.
-  await page.getByLabel('Announcement').fill('Cake is served')
+  await page.getByRole('textbox', { name: 'Announcement' }).fill('Cake is served')
   await page.getByRole('button', { name: 'Announce', exact: true }).click()
   await expect(heading(display, 'Cake is served')).toBeVisible({ timeout: 2000 })
   await page.getByRole('button', { name: 'Clear announcement' }).click()
@@ -138,7 +138,7 @@ test('rotation, the Spotify source and a late DJ profile reach an untouched disp
 
 test('the setup pane saves the display defaults', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
-  await page.goto(`/dj/${seededEvent.eventId}/settings`)
+  await page.goto(`/dj/${seededEvent.eventId}/live`)
   await page.getByLabel('Rotate Now playing').uncheck()
   await page.getByLabel('Welcome seconds').fill('30')
   await page.getByLabel('Announcement seconds').fill('45')

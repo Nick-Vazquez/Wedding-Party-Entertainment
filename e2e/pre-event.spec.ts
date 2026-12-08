@@ -9,12 +9,23 @@ const HOUR = 60 * 60 * 1000
 const inMs = (ms: number) => new Date(Date.now() + ms).toISOString()
 
 async function saveGuestPages(dj: Page, eventId: string, change: () => Promise<unknown>) {
-  await dj.goto(`/dj/${eventId}/settings`)
+  await dj.goto(`/dj/${eventId}/details`)
   await change()
   await dj.getByRole('button', { name: 'Save guest pages' }).click()
   await expect(
     dj.locator('form').filter({ has: dj.getByRole('button', { name: 'Save guest pages' }) }).getByText('Saved.', { exact: true })
   ).toBeVisible()
+}
+
+// Requester names live on Song Requests (D6), as one choice.
+async function saveRequesterNames(dj: Page, eventId: string, choice: 'Never' | 'During event' | 'Always') {
+  await dj.goto(`/dj/${eventId}/song-requests`)
+  await dj.getByRole('radio', { name: choice }).check()
+  await dj.getByRole('button', { name: 'Save names setting' }).click()
+  await expect(
+    dj.locator('form').filter({ has: dj.getByRole('button', { name: 'Save names setting' }) }).getByText('Saved.', { exact: true })
+  ).toBeVisible()
+  await expect(dj.getByRole('radio', { name: choice })).toBeChecked()
 }
 
 test('pre-event page, seating toggle, tagged pre-request and override to live', async ({
@@ -78,7 +89,7 @@ test('pre-event page, seating toggle, tagged pre-request and override to live', 
   await expect(
     dj.locator('form').filter({ has: dj.getByRole('switch', { name: 'Seating published' }) }).getByText('Saved.', { exact: true })
   ).toBeVisible()
-  await saveGuestPages(dj, eventId, () => dj.getByLabel('Requester names visible before the event').check())
+  await saveRequesterNames(dj, eventId, 'Always')
   await expect(page.getByRole('link', { name: 'Find your table' })).toBeVisible()
   await expect(direct.getByRole('heading', { name: 'Find your table' })).toBeVisible()
   await expect(list.getByText('requested by Early Ellen')).toBeVisible()
@@ -86,10 +97,12 @@ test('pre-event page, seating toggle, tagged pre-request and override to live', 
   await saveGuestPages(dj, eventId, () => dj.getByLabel('Phase').selectOption('live'))
   await expect(page.getByRole('link', { name: 'Play trivia', includeHidden: true })).toBeAttached()
   await expect(page.getByRole('timer')).toHaveCount(0)
-  // The live-phase names toggle is off, whatever the pre-event one says.
-  await expect(list.getByText('requested by')).toHaveCount(0)
   await expect(dj.getByLabel('Phase')).toHaveValue('live')
-  // Saving Guest pages on Settings leaves seating published alone.
+  // "Always" covers the live phase too; "Before the event" alone isn't a choice any more (D-31).
+  await expect(list.getByText('requested by Early Ellen')).toBeVisible()
+  await saveRequesterNames(dj, eventId, 'Never')
+  await expect(list.getByText('requested by')).toHaveCount(0)
+  // Saving Guest pages on Details leaves seating published alone.
   await direct.goto(`/find/${joinCode}`)
   await expect(direct.getByRole('heading', { name: 'Find your table' })).toBeVisible()
   await expect(direct.getByText("Seating isn't published yet.")).toHaveCount(0)

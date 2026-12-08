@@ -136,13 +136,15 @@ test('linked, freeform and anonymous requests, a second voter, and the names tog
   await expect(requestCard(dj.page, anonTrack.title).getByText('requested by')).toHaveCount(0)
 
   // Turning the toggle on reaches open guest and display pages without a reload.
-  await dj.page.goto(`/dj/${seededEvent.eventId}/settings`)
-  await dj.page.getByLabel('Show requester names').check()
+  // Requester names moved to the Song Requests tab (D6).
+  await dj.page.goto(`/dj/${seededEvent.eventId}/song-requests`)
+  await expect(dj.page.getByRole('radio', { name: 'Never' })).toBeChecked()
+  await dj.page.getByRole('radio', { name: 'During event' }).check()
   await dj.page.getByRole('button', { name: 'Save names setting' }).click()
   await expect(
     dj.page.locator('form').filter({ has: dj.page.getByRole('button', { name: 'Save names setting' }) }).getByText('Saved.', { exact: true })
   ).toBeVisible()
-  await expect(dj.page.getByLabel('Show requester names')).toBeChecked()
+  await expect(dj.page.getByRole('radio', { name: 'During event' })).toBeChecked()
   for (const { page } of [anon, display]) {
     await expect(requestCard(page, freeTrack.title).getByText('requested by Dave')).toBeVisible()
   }

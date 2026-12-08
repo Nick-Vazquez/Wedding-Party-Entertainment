@@ -17,7 +17,7 @@ const track = (title: string) => ({
 })
 
 async function endEvent(dj: Page, eventId: string) {
-  await dj.goto(`/dj/${eventId}/settings`)
+  await dj.goto(`/dj/${eventId}/details`)
   await dj.getByRole('button', { name: 'End event' }).click()
   await expect(dj.getByRole('button', { name: 'Reopen' })).toBeVisible()
 }
@@ -112,7 +112,7 @@ test('an event ends by itself 12 hours after the start, until reopened', async (
 
   const dj = await browser.newPage()
   await loginAsDj(dj, djEmail)
-  await dj.goto(`/dj/${eventId}/settings`)
+  await dj.goto(`/dj/${eventId}/details`)
   await dj.getByRole('button', { name: 'Reopen' }).click()
   await expect(page.getByRole('link', { name: 'Live display', includeHidden: true })).toBeAttached()
   await dj.close()
@@ -132,7 +132,7 @@ test('a private recap shows a thank-you card and needs its URL and password', as
 
   const dj = await browser.newPage()
   await loginAsDj(dj, djEmail)
-  await dj.goto(`/dj/${eventId}/settings`)
+  await dj.goto(`/dj/${eventId}/export`)
   await dj.getByLabel('Keep recap private').check()
   await dj.getByRole('button', { name: 'Save recap setting' }).click()
   await expect(
@@ -171,7 +171,7 @@ test('a private recap shows a thank-you card and needs its URL and password', as
   await expect(page.getByText(title)).toBeVisible()
 
   // A new password voids the remembered pass.
-  await dj.goto(`/dj/${eventId}/settings`)
+  await dj.goto(`/dj/${eventId}/export`)
   await dj.getByLabel('New password').fill('new-secret')
   await dj.getByRole('button', { name: 'Change password' }).click()
   await expect(dj.getByTestId('recap-password')).toHaveText('new-secret')

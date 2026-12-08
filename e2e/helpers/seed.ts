@@ -98,6 +98,7 @@ export async function updateSeededEvent(
   eventId: string,
   patch: {
     starts_at?: string
+    ended_at?: string | null
     timezone?: string
     subtitle?: string
     enabled_apps?: string[]

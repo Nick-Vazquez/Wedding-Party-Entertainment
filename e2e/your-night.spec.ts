@@ -57,7 +57,7 @@ test('a seated guest with a request sees three lines, which follow the night to 
   await expect(card(page).getByText('Your table is #1 in trivia')).toBeVisible()
   await expect(card(page).getByRole('listitem')).toHaveCount(3)
 
-  await dj.goto(`/dj/${eventId}/settings`)
+  await dj.goto(`/dj/${eventId}/details`)
   await dj.getByRole('button', { name: 'End event' }).click()
   await expect(card(page).getByText('Your table finished #1 in trivia')).toBeVisible()
   // Never played, so no request line.
@@ -73,7 +73,7 @@ test('a private recap shows the card only once the password passes', async ({ pa
 
   const dj = await browser.newPage()
   await loginAsDj(dj, djEmail)
-  await dj.goto(`/dj/${eventId}/settings`)
+  await dj.goto(`/dj/${eventId}/export`)
   await dj.getByLabel('Keep recap private').check()
   await dj.getByRole('button', { name: 'Save recap setting' }).click()
   await expect(
