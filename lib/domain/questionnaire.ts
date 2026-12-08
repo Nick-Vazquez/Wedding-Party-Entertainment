@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { songRefSchema, type SongRef } from './songRef'
 import type { AnnouncedPerson } from './runOfShow'
 import { couplePersonInputSchema, InvalidInputError, personInputSchema } from './runOfShowInput'
+import { CONTACT_NAME_MAX, PHONE_MAX } from './planning'
 
 // Limits mirror B2-R1 so the couple-side save and apply never disagree with the data layer.
 const MAX_QUESTIONS = 100
@@ -24,12 +25,31 @@ const common = {
 }
 const options = z.array(z.string().trim().min(1).max(100)).max(MAX_OPTIONS)
 
+// Venue fields are deliberately not targets: the DJ owns those.
+export const SHORT_TEXT_TARGETS = ['none', 'couple_introduction', 'contact_name', 'contact_phone'] as const
+export type ShortTextTarget = (typeof SHORT_TEXT_TARGETS)[number]
+
+// Answer length cap per target, matching the planning field it lands in. Phone format is checked at apply time,
+// not here: answers autosave while the couple types, so a partial number must still save.
+export function shortTextMax(target: ShortTextTarget): number {
+  switch (target) {
+    case 'couple_introduction':
+      return 200
+    case 'contact_name':
+      return CONTACT_NAME_MAX
+    case 'contact_phone':
+      return PHONE_MAX
+    case 'none':
+      return 500
+  }
+}
+
 const questionSchema = z.discriminatedUnion('type', [
   z.object({ ...common, type: z.literal('section') }),
   z.object({
     ...common,
     type: z.literal('short_text'),
-    target: z.enum(['none', 'couple_introduction']).default('none'),
+    target: z.enum(SHORT_TEXT_TARGETS).default('none'),
   }),
   z.object({ ...common, type: z.literal('long_text') }),
   z.object({ ...common, type: z.literal('single_choice'), options, allowOther: z.boolean().default(false) }),
@@ -125,7 +145,7 @@ function answerSchemaFor(q: Question): z.ZodType<Answer> | undefined {
     case 'section':
       return undefined
     case 'short_text':
-      return z.string().max(q.target === 'couple_introduction' ? 200 : 500)
+      return z.string().max(shortTextMax(q.target))
     case 'long_text':
       return z.string().max(4000)
     case 'single_choice':

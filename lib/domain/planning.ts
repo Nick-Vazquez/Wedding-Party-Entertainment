@@ -20,6 +20,7 @@ const people = z
 
 export const NOTES_MAX = 4000
 export const PHONE_MAX = 40
+export const CONTACT_NAME_MAX = 120
 
 // Lenient on formatting (spaces, dashes, dots, parens, leading +, x/ext extension) but needs at least 7 digits.
 const PHONE_RE = /^\+?[\d\s().-]+(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/i
@@ -39,7 +40,7 @@ export const planningSchema = z.object({
     .catch({ people: [], introduction: '' }),
   venueName: z.string().max(200).catch(''),
   venueAddress: z.string().max(500).catch(''),
-  contactName: z.string().max(120).catch(''),
+  contactName: z.string().max(CONTACT_NAME_MAX).catch(''),
   contactPhone: z.string().max(PHONE_MAX).refine(isValidPhone).catch(''),
   notes: z.string().max(NOTES_MAX).catch(''),
   notesOnPrintouts: z.boolean().catch(false),

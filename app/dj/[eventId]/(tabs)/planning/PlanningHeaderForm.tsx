@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PeopleEditor } from '@/components/PeopleEditor'
 import { parsePlannedTime } from '@/lib/domain/runOfShow'
-import { NOTES_MAX, PHONE_MAX, isValidPhone, type Planning } from '@/lib/domain/planning'
+import { CONTACT_NAME_MAX, NOTES_MAX, PHONE_MAX, isValidPhone, type Planning } from '@/lib/domain/planning'
 import { toTimeInput } from './RunOfShowItemEditor'
 
 type Props = {
@@ -127,7 +127,7 @@ export function PlanningHeaderForm({ planning, startMinutes, onSave }: Props) {
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Contact</h3>
-        <TextField id="contact-name" label="Contact name" field="contactName" planning={planning} onSave={onSave} maxLength={120} />
+        <TextField id="contact-name" label="Contact name" field="contactName" planning={planning} onSave={onSave} maxLength={CONTACT_NAME_MAX} />
         <TextField
           id="contact-phone"
           label="Phone number"

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { MAX_PEOPLE, VENDORS, type RunOfShowItem } from './runOfShow'
 import { songRefSchema } from './songRef'
-import { NOTES_MAX, PHONE_MAX, isValidPhone, planningSchema, parsePlanning, type Planning } from './planning'
+import { CONTACT_NAME_MAX, NOTES_MAX, PHONE_MAX, isValidPhone, planningSchema, parsePlanning, type Planning } from './planning'
 
 // Strict counterpart of personSchema (whose .catch blanks bad stored values): over-limit input is rejected.
 export const personInputSchema = z.object({
@@ -114,7 +114,7 @@ export const planningPatchSchema = z
       .strict(),
     venueName: z.string().trim().max(200),
     venueAddress: z.string().trim().max(500),
-    contactName: z.string().trim().max(120),
+    contactName: z.string().trim().max(CONTACT_NAME_MAX),
     contactPhone: z.string().trim().max(PHONE_MAX).refine(isValidPhone),
     notes: z.string().max(NOTES_MAX),
     notesOnPrintouts: z.boolean(),
