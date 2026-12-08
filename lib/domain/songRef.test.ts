@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Track } from './musicCatalog'
-import { freeTextSong, parseSongRef, songRefFromRequest, songRefFromTrack } from './songRef'
+import { freeTextSong, parseSongRef, songRefFromRequest, songRefFromTrack, truncateSongText } from './songRef'
 
 const track: Track = {
   provider: 'spotify',
@@ -75,6 +75,22 @@ describe('freeTextSong', () => {
       providerTrackId: null,
       albumArtUrl: null,
     })
+  })
+})
+
+describe('truncateSongText', () => {
+  it('drops an emoji that would straddle the limit instead of splitting it', () => {
+    const out = truncateSongText(`${'x'.repeat(199)}💍tail`)
+    expect(out).toBe('x'.repeat(199))
+    expect(parseSongRef({ title: out, artist: out })).not.toBeNull()
+  })
+
+  it('keeps an emoji that ends exactly on the limit', () => {
+    expect(truncateSongText(`${'x'.repeat(198)}💍tail`)).toBe(`${'x'.repeat(198)}💍`)
+  })
+
+  it('leaves short text alone', () => {
+    expect(truncateSongText('At Last 💍')).toBe('At Last 💍')
   })
 })
 

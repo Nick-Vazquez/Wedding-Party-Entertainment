@@ -1,7 +1,18 @@
 import { z } from 'zod'
 import type { Track } from './musicCatalog'
 
-const required = z.string().trim().min(1).max(200)
+const MAX_TEXT = 200
+const required = z.string().trim().min(1).max(MAX_TEXT)
+
+// The limit counts UTF-16 units; iterating by code point never splits a surrogate pair.
+export function truncateSongText(text: string): string {
+  let out = ''
+  for (const char of text) {
+    if (out.length + char.length > MAX_TEXT) break
+    out += char
+  }
+  return out
+}
 const nullableText = (max: number) => z.string().max(max).nullable().default(null).catch(null)
 // https only: the URL is rendered as an <img src> on pages the DJ and guests open.
 const artUrl = z
