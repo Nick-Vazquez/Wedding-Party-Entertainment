@@ -1,0 +1,28 @@
+# UX interactions spike
+
+A design pass on mobile web interaction problems. Each problem gets the same treatment: the issue, the solution options, a decision, and any standard that comes out of it. Standards live in [standards.md](standards.md).
+
+## Interaction docs
+
+| # | Topic | Status |
+|---|---|---|
+| 01 | [Song entry: manual entry as a reversible next step](01-song-entry.md) | Direction decided, details open |
+| 02 | [Guests pane: bounded list, search, tables move in](02-guests-pane.md) | Decided; mobile table filter is a follow-up |
+| 03 | [DJ web layout: using desktop width for pre-event planning](03-dj-web-layout.md) | Decided |
+
+Also: [device QA checklist](device-qa-checklist.md), for behaviour only visible on real phones.
+
+## Backlog from bug triage (`../bug-triage-dec-7/`)
+
+| Interaction type | Source | Gripe |
+|---|---|---|
+| Primary progression control | 02 | Next and Reveal are independent. Next silently skips the reveal, and there's no back. Want one state-labelled primary button, with skip and back as deliberate secondary actions. |
+| Live response status | 04 | The tally lists every table as text. Want only answered tables, as avatars, with a correct/incorrect badge after reveal. Badge needs a non-colour cue; must work on the projector and the phone. |
+| Read vs. edit in list rows | 01 | Collapsed questionnaire rows never show the saved answer, and answers vanish from the UI after apply. Standard S4 (from doc 02) covers it. |
+| Ordering human labels | 03 | Tables sort as `1, 10, 2`. Needs natural sort as a shared rule. |
+
+Patterns that repeat across the triage docs (candidate standards):
+- Data must not disappear on a state change.
+- Actions that broadcast to every screen need a guard.
+- Never use colour alone for status.
+- One shared formatter or comparator per concern.
