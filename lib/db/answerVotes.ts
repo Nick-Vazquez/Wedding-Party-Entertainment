@@ -70,3 +70,15 @@ export async function listVotesForPhone(
   if (error) throw error
   return data.map(toVote)
 }
+
+// How many trivia answers (one per phone per question) were given at a table, across
+// every session. Deleting the table deletes these (answer_votes cascades).
+export async function countVotesForTable(tableId: string): Promise<number> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('answer_votes')
+    .select('voter_id', { count: 'exact', head: true })
+    .eq('table_id', tableId)
+  if (error) throw error
+  return count ?? 0
+}
