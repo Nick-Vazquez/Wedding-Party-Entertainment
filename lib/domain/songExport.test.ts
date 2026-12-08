@@ -171,6 +171,84 @@ describe('buildSongExport', () => {
     expect(build({ items: [item(0, a), item(1, b)] })).toHaveLength(2)
   })
 
+  it('gives every moment its own row when a song repeats, and one playlist entry', () => {
+    const rows = build({
+      items: [item(0, song('A')), item(1, song('A'))],
+      songs: [listed('must_play', 0, song('A'))],
+      requests: [request(song('A'))],
+    })
+    expect(rows.map((r) => [r.section, r.order, r.moment])).toEqual([
+      ['run_of_show', 1, 'Moment 0'],
+      ['run_of_show', 2, 'Moment 1'],
+    ])
+    expect(playlistSongs(rows)).toEqual([song('A')])
+  })
+
+  const linked = song('A', {
+    isrc: 'ISRC1',
+    provider: 'spotify',
+    providerTrackId: 't1',
+    albumArtUrl: 'https://img/a.jpg',
+  })
+
+  it('fills the kept row from a linked duplicate without mutating input', () => {
+    const freeText = song('a')
+    const rows = build({ items: [item(0, freeText)], requests: [request(linked)] })
+    expect(rows).toHaveLength(1)
+    expect(rows[0].song).toEqual({ ...linked, title: 'a' })
+    expect(freeText).toEqual(song('a'))
+  })
+
+  it('keeps identifiers the kept song already has', () => {
+    const first = song('A', { isrc: 'ISRC1', albumArtUrl: 'https://img/first.jpg' })
+    const second = { ...linked, isrc: 'isrc1' }
+    const rows = build({ items: [item(0, first)], songs: [listed('must_play', 0, second)] })
+    expect(rows[0].song).toEqual({
+      ...first,
+      provider: 'spotify',
+      providerTrackId: 't1',
+    })
+  })
+
+  it('takes provider and track ID only as a pair', () => {
+    const first = song('A', { provider: 'apple' })
+    const rows = build({ items: [item(0, first)], requests: [request(linked)] })
+    expect(rows[0].song).toMatchObject({ provider: 'spotify', providerTrackId: 't1' })
+  })
+
+  it('carries a note from a dropped duplicate only when the kept row has none', () => {
+    const rows = build({
+      items: [item(0, song('A')), item(1, song('B'), { songNote: 'mine' })],
+      songs: [
+        listed('must_play', 0, song('A'), { note: 'theirs' }),
+        listed('must_play', 1, song('B'), { note: 'theirs' }),
+      ],
+    })
+    expect(rows.map((r) => r.note)).toEqual(['theirs', 'mine'])
+  })
+
+  it('does not copy notes between moments', () => {
+    const rows = build({ items: [item(0, song('A')), item(1, song('A'), { songNote: 'second' })] })
+    expect(rows.map((r) => r.note)).toEqual([null, 'second'])
+  })
+
+  it.each<[string, Partial<SongRef>, Partial<SongRef>]>([
+    [
+      'different ISRCs and track IDs (clean vs explicit)',
+      { isrc: 'CLEAN', provider: 'spotify', providerTrackId: 'c' },
+      { isrc: 'EXPLICIT', provider: 'spotify', providerTrackId: 'e' },
+    ],
+    ['an ISRC on one and a track ID on the other', { isrc: 'X' }, { provider: 'spotify', providerTrackId: 'e' }],
+  ])('keeps same title and artist with %s', (_, a, b) => {
+    const rows = build({ songs: [listed('must_play', 0, song('A', a)), listed('must_play', 1, song('A', b))] })
+    expect(rows).toHaveLength(2)
+    expect(playlistSongs(rows)).toHaveLength(2)
+  })
+
+  it('matches by title and artist when only the first song is linked', () => {
+    expect(build({ items: [item(0, linked)], requests: [request(song('a'))] })).toHaveLength(1)
+  })
+
   it('keeps remixes, acoustic and live versions', () => {
     const versions = ['Song', 'Song (David Guetta Remix)', 'Song - Acoustic', 'Song (Live)'].map((t, i) =>
       song(t, { isrc: `ISRC${i}`, provider: 'spotify', providerTrackId: `t${i}` }),
@@ -199,5 +277,12 @@ describe('playlistSongs', () => {
       requests: [request(song('C'))],
     })
     expect(playlistSongs(rows)).toEqual([song('A'), song('B'), song('C')])
+  })
+
+  it('fills a repeated moment song from its linked copy without mutating rows', () => {
+    const linked = song('A', { provider: 'spotify', providerTrackId: 't1' })
+    const rows = build({ items: [item(0, song('A')), item(1, linked)] })
+    expect(playlistSongs(rows)).toEqual([linked])
+    expect(rows[0].song).toEqual(song('A'))
   })
 })
