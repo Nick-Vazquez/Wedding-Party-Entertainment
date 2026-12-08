@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     return [
       { source: '/dj/:eventId/settings', destination: '/dj/:eventId/details', permanent: true },
       { source: '/dj/:eventId/settings/:path*', destination: '/dj/:eventId/details/:path*', permanent: true },
+      // Doc 03 option D: Planning is sub-tabs; the bare section URL opens the first one.
+      { source: '/dj/:eventId/planning', destination: '/dj/:eventId/planning/run-of-show', permanent: false },
     ]
   },
   experimental: {

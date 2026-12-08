@@ -14,12 +14,15 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSo
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { RowEditor, RowEditorLayout } from '@/components/patterns/RowEditor'
+import { useUrlSelection } from '@/components/patterns/useUrlSelection'
 import { formatAutosaveStatus } from '@/lib/domain/autosaveStatus'
 import type { Planning } from '@/lib/domain/planning'
 import { findConflicts, type Conflict, type RunOfShowItem } from '@/lib/domain/runOfShow'
 import { INSERTABLE_MOMENTS } from '@/lib/domain/runOfShowTemplates'
 import { PlanningHeaderForm, type PlanningEdit } from './PlanningHeaderForm'
-import type { ItemPatch } from './RunOfShowItemEditor'
+import { useChangesRail } from './ChangesPanel'
+import { RunOfShowItemEditor, type ItemPatch } from './RunOfShowItemEditor'
 import { RunOfShowRow } from './RunOfShowRow'
 
 export type TemplateOption = { id: string; name: string } // id 'standard' for the built-in
@@ -66,7 +69,9 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
   const [items, setItems] = React.useState(initialItems)
   const [planning, setPlanning] = React.useState(initialPlanning)
   const [clamped, setClamped] = React.useState<Set<string>>(new Set())
-  const [expandedId, setExpandedId] = React.useState<string | null>(null)
+  // S7: the open item is URL state (?item=), replaced, never pushed.
+  const [itemParam, setItemParam] = useUrlSelection('item')
+  const rail = useChangesRail()
   const [blank, setBlank] = React.useState(false)
   const [panel, setPanel] = React.useState<'moment' | 'template' | 'save' | null>(null)
   const [confirmTemplate, setConfirmTemplate] = React.useState<string | null>(null)
@@ -102,6 +107,16 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
 
   const sorted = React.useMemo(() => [...items].sort((a, b) => a.position - b.position), [items])
   const ids = sorted.map((i) => i.id)
+
+  // The editor autosaves on blur. Blurring first means switching rows or closing commits
+  // the field being typed in, even when the close comes from Escape or a swipe.
+  function commitFocused() {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  }
+  function openItem(id: string | null) {
+    commitFocused()
+    setItemParam(id)
+  }
 
   const conflictsById = React.useMemo(() => {
     const map = new Map<string, Conflict['kind'][]>()
@@ -203,14 +218,14 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
           }
         : { title: 'New moment' }),
     })
-    if (item) setExpandedId(item.id)
+    if (item) openItem(item.id)
   }
 
   async function duplicate(source: RunOfShowItem) {
     const body: Record<string, unknown> = { afterPosition: source.position }
     for (const f of DUPLICATE_FIELDS) body[f] = source[f]
     const item = await createItem(body)
-    if (item) setExpandedId(item.id)
+    if (item) openItem(item.id)
   }
 
   async function remove(id: string) {
@@ -218,7 +233,7 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     const res = await tracked('DELETE', `${base}/run-of-show/${id}`)
     if (!res.ok) return setError('Could not delete the item.')
     setItems((prev) => prev.filter((i) => i.id !== id))
-    setExpandedId((cur) => (cur === id ? null : cur))
+    if (new URLSearchParams(window.location.search).get('item') === id) setItemParam(null)
   }
 
   async function applyTemplate(template: string, replace: boolean) {
@@ -231,7 +246,7 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     setConfirmTemplate(null)
     setItems(res.data!.items as RunOfShowItem[])
     setClamped(new Set())
-    setExpandedId(null)
+    setItemParam(null)
   }
 
   async function saveAsTemplate() {
@@ -310,7 +325,45 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     )
   }
 
+  const selected = itemParam ? sorted.find((i) => i.id === itemParam) : undefined
+  // Keep the last item's content while the sheet or panel animates closed (D-23).
+  const [shownId, setShownId] = React.useState<string | null>(selected?.id ?? null)
+  if (selected && selected.id !== shownId) setShownId(selected.id)
+  const shownIndex = sorted.findIndex((i) => i.id === shownId)
+  const shown = shownIndex === -1 ? undefined : sorted[shownIndex]
+  const shownAfter = shown
+    ? (sorted
+        .slice(0, shownIndex)
+        .reverse()
+        .find((i) => i.plannedMinutes !== null)?.plannedMinutes ?? startMinutes)
+    : null
+
+  const editor = (
+    <RowEditor
+      open={selected !== undefined}
+      onClose={() => openItem(null)}
+      // Autosave: dirty means a write is still on its way (S7 beforeunload).
+      dirty={inFlight > 0}
+      title={shown?.title ?? ''}
+    >
+      {shown && (
+        <RunOfShowItemEditor
+          key={shown.id}
+          item={shown}
+          after={shownAfter}
+          onPatch={(patch) => patchItem(shown.id, patch)}
+          onShift={(delta) => shiftAfter(shown.id, delta)}
+          moments={availableMoments}
+          onAddBelow={(m) => void addMoment(m, shown.position)}
+          onDuplicate={() => void duplicate(shown)}
+          onDelete={() => void remove(shown.id)}
+        />
+      )}
+    </RowEditor>
+  )
+
   return (
+    <RowEditorLayout editor={editor} editorOpen={selected !== undefined} aside={rail}>
     <Card>
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>Run of show</CardTitle>
@@ -420,28 +473,15 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={ids} strategy={verticalListSortingStrategy}>
                 <ul aria-label="Run of show items" className="flex flex-col gap-2">
-                  {sorted.map((item, index) => {
-                    const prevTimed = sorted
-                      .slice(0, index)
-                      .reverse()
-                      .find((i) => i.plannedMinutes !== null)
-                    return (
-                      <RunOfShowRow
-                        key={item.id}
-                        item={item}
-                        conflicts={conflictsById.get(item.id) ?? []}
-                        expanded={expandedId === item.id}
-                        after={prevTimed?.plannedMinutes ?? startMinutes}
-                        onToggle={() => setExpandedId(expandedId === item.id ? null : item.id)}
-                        onPatch={(patch) => patchItem(item.id, patch)}
-                        onShift={(delta) => shiftAfter(item.id, delta)}
-                        moments={availableMoments}
-                        onAddBelow={(m) => void addMoment(m, item.position)}
-                        onDuplicate={() => void duplicate(item)}
-                        onDelete={() => void remove(item.id)}
-                      />
-                    )
-                  })}
+                  {sorted.map((item) => (
+                    <RunOfShowRow
+                      key={item.id}
+                      item={item}
+                      conflicts={conflictsById.get(item.id) ?? []}
+                      selected={selected?.id === item.id}
+                      onOpen={() => openItem(item.id)}
+                    />
+                  ))}
                 </ul>
               </SortableContext>
             </DndContext>
@@ -449,5 +489,6 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
         )}
       </CardContent>
     </Card>
+    </RowEditorLayout>
   )
 }

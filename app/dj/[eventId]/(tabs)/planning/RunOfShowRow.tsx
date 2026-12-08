@@ -1,12 +1,13 @@
 'use client'
 
 import * as React from 'react'
-import { GripVertical, Pin, TriangleAlert } from 'lucide-react'
+import { ChevronRight, GripVertical, Pin, TriangleAlert } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { HIGHLIGHT_CLASS, useTargetHighlight } from '@/components/patterns/TargetHighlight'
+import { targetKey } from '@/lib/domain/planningTargets'
 import { formatPlannedMinutes, type Conflict, type RunOfShowItem } from '@/lib/domain/runOfShow'
-import type { TemplateItem } from '@/lib/domain/runOfShowTemplates'
-import { RunOfShowItemEditor, type ItemPatch } from './RunOfShowItemEditor'
+import { cn } from '@/lib/utils'
 
 const CONFLICT_LABEL: Record<Conflict['kind'], string> = {
   out_of_order: 'Earlier than the item before it',
@@ -18,19 +19,14 @@ const CONFLICT_LABEL: Record<Conflict['kind'], string> = {
 type Props = {
   item: RunOfShowItem
   conflicts: Conflict['kind'][]
-  expanded: boolean
-  after: number | null
-  onToggle: () => void
-  moments: TemplateItem[]
-  onAddBelow: (moment: TemplateItem | null) => void
-  onPatch: (patch: ItemPatch) => Promise<boolean>
-  onShift: (deltaMinutes: number) => Promise<void>
-  onDuplicate: () => void
-  onDelete: () => void
+  selected: boolean
+  onOpen: () => void
 }
 
-export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, moments, onAddBelow, onPatch, onShift, onDuplicate, onDelete }: Props) {
+// S4: read-only; the editor opens in the RowEditor. Reordering stays on the list.
+export function RunOfShowRow({ item, conflicts, selected, onOpen }: Props) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
+  const highlight = useTargetHighlight<HTMLLIElement>(targetKey.item(item.id))
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -38,7 +34,15 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, momen
   }
 
   return (
-    <li ref={setNodeRef} style={style} className="rounded-lg border">
+    <li
+      ref={(el) => {
+        setNodeRef(el)
+        highlight.attach(el)
+      }}
+      style={style}
+      {...highlight.targetProps}
+      className={cn('rounded-lg border', selected && 'border-primary bg-muted/50', highlight.highlighted && HIGHLIGHT_CLASS)}
+    >
       <div className="flex items-center gap-2 px-2 py-1.5">
         <button
           type="button"
@@ -51,10 +55,10 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, momen
         </button>
         <button
           type="button"
-          aria-expanded={expanded}
-          aria-label={`${expanded ? 'Collapse' : 'Edit'} ${item.title}`}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left text-sm"
+          aria-expanded={selected}
+          aria-label={`Edit ${item.title}`}
+          onClick={onOpen}
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-3 text-left text-sm"
         >
           <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{formatPlannedMinutes(item.plannedMinutes)}</span>
           <span className="min-w-0 flex-1 truncate font-medium">{item.title}</span>
@@ -63,6 +67,7 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, momen
               {item.song.title}
             </span>
           )}
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </button>
         {item.pinned && (
           <Pin role="img" aria-label="Pinned time" className="size-4 text-muted-foreground" />
@@ -80,18 +85,6 @@ export function RunOfShowRow({ item, conflicts, expanded, after, onToggle, momen
           </span>
         ))}
       </div>
-      {expanded && (
-        <RunOfShowItemEditor
-          item={item}
-          after={after}
-          onPatch={onPatch}
-          onShift={onShift}
-          moments={moments}
-          onAddBelow={onAddBelow}
-          onDuplicate={onDuplicate}
-          onDelete={onDelete}
-        />
-      )}
     </li>
   )
 }

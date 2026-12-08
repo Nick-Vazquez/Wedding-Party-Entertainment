@@ -1,11 +1,17 @@
 'use client'
 
 import * as React from 'react'
-import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { BoundedList } from '@/components/patterns/BoundedList'
+import { RowEditor } from '@/components/patterns/RowEditor'
+import { useHighlightControls } from '@/components/patterns/TargetHighlight'
+import { formatAnswer } from '@/lib/domain/answerFormat'
+import { PLANNING_TABS, type ChangeTarget, type PlanningTab } from '@/lib/domain/planningTargets'
 import type { Answer } from '@/lib/domain/questionnaire'
-import type { ApplyResult } from '@/lib/db/questionnaireApply'
+import type { ApplyResult, DismissResult } from '@/lib/db/questionnaireApply'
+import { cn } from '@/lib/utils'
 
 export type PanelChange = {
   questionId: string
@@ -16,112 +22,278 @@ export type PanelChange = {
   placeable: boolean
   unplaceableReason: string | null
   fingerprint: string
+  target: ChangeTarget
 }
 
-function summarize(a: Answer | undefined): string {
-  if (a === undefined) return 'Nothing'
-  if (typeof a === 'string') return a === '' ? 'Nothing' : a
-  const songText = (s: { title: string; artist: string }) => (s.artist ? `${s.title} - ${s.artist}` : s.title)
-  if (Array.isArray(a)) {
-    if (a.length === 0) return 'Nothing'
-    return (a as unknown[])
-      .map((x) => {
-        if (typeof x === 'string') return x
-        const o = x as { name?: string; title?: string; artist?: string }
-        return o.name !== undefined ? o.name : songText({ title: o.title ?? '', artist: o.artist ?? '' })
-      })
-      .join(', ')
-  }
-  const parts = [a.song ? songText(a.song) : '', a.note].filter(Boolean)
-  return parts.length ? parts.join(' - ') : 'Nothing'
+type ChangesState = {
+  eventId: string
+  changes: PanelChange[]
+  busy: boolean
+  error: string | null
+  apply: (targets: PanelChange[]) => Promise<void>
+  dismiss: (targets: PanelChange[]) => Promise<void>
 }
 
-export function ChangesPanel({ eventId, changes }: { eventId: string; changes: PanelChange[] }) {
+const ChangesContext = React.createContext<ChangesState | null>(null)
+
+export function useChanges(): ChangesState {
+  const ctx = React.useContext(ChangesContext)
+  if (!ctx) throw new Error('useChanges needs a ChangesProvider')
+  return ctx
+}
+
+export function usePlanningTab(): PlanningTab | null {
+  const last = usePathname().split('/').at(-1)
+  return PLANNING_TABS.find((t) => t.key === last)?.key ?? null
+}
+
+const tabLabel = (tab: PlanningTab) => PLANNING_TABS.find((t) => t.key === tab)!.label
+const nothing = (a: Answer | undefined) => formatAnswer(a) || 'Nothing'
+const plural = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'}`
+
+const post = (url: string, targets: PanelChange[]) =>
+  fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ changes: targets.map((t) => ({ questionId: t.questionId, fingerprint: t.fingerprint })) }),
+  })
+
+// Owns apply and dismiss for every surface that lists the changes (wide rail, phone sheet).
+export function ChangesProvider({
+  eventId,
+  changes,
+  children,
+}: {
+  eventId: string
+  changes: PanelChange[]
+  children: React.ReactNode
+}) {
   const router = useRouter()
+  const { flash, hover } = useHighlightControls()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const base = `/api/dj/${eventId}/questionnaire`
 
-  async function apply(targets: PanelChange[]) {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await fetch(`/api/dj/${eventId}/questionnaire/apply`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ changes: targets.map((t) => ({ questionId: t.questionId, fingerprint: t.fingerprint })) }),
-      })
-      const data: ApplyResult | null = await res.json().catch(() => null)
-      if (res.status === 500 && (data as { error?: string } | null)?.error === 'MARK_FAILED') {
-        setError('Changes may have applied. Reload to check.')
-      } else if (!res.ok || !data) {
-        setError('Could not apply. The changes may have moved; refreshing.')
-      } else if (data.failed.length) {
-        const names = data.failed.map((f) => changes.find((c) => c.questionId === f.questionId)?.label ?? f.questionId)
-        setError(`Could not apply: ${names.join(', ')}`)
-      } else if (data.changed.length) {
-        const n = data.changed.length
-        setError(`The couple changed ${n} ${n === 1 ? 'answer' : 'answers'} since you loaded this - review again.`)
+  const changedMessage = (n: number) =>
+    `The couple changed ${n} ${n === 1 ? 'answer' : 'answers'} since you loaded this - review again.`
+
+  const apply = React.useCallback(
+    async (targets: PanelChange[]) => {
+      setBusy(true)
+      setError(null)
+      hover(null)
+      try {
+        const res = await post(`${base}/apply`, targets)
+        const data: ApplyResult | null = await res.json().catch(() => null)
+        if (res.status === 500 && (data as { error?: string } | null)?.error === 'MARK_FAILED') {
+          setError('Changes may have applied. Reload to check.')
+        } else if (!res.ok || !data) {
+          setError('Could not apply. The changes may have moved; refreshing.')
+        } else {
+          if (data.failed.length) {
+            const names = data.failed.map((f) => changes.find((c) => c.questionId === f.questionId)?.label ?? f.questionId)
+            setError(`Could not apply: ${names.join(', ')}`)
+          } else if (data.changed.length) {
+            setError(changedMessage(data.changed.length))
+          }
+          // "Show the effect where it lands": the rows these changes wrote to flash.
+          flash(targets.filter((t) => data.applied.includes(t.questionId)).map((t) => t.target.key))
+        }
+        // The sub-tab remounts on the new server state (B2-R3); the layout drops applied changes.
+        router.refresh()
+      } catch {
+        setError('Could not apply. Check your connection.')
+      } finally {
+        setBusy(false)
       }
-      // The Planning sections remount on the new server state (B2-R3).
-      router.refresh()
-    } catch {
-      setError('Could not apply. Check your connection.')
-    } finally {
-      setBusy(false)
-    }
+    },
+    [base, changes, flash, hover, router]
+  )
+
+  const dismiss = React.useCallback(
+    async (targets: PanelChange[]) => {
+      setBusy(true)
+      setError(null)
+      hover(null)
+      try {
+        const res = await post(`${base}/dismiss`, targets)
+        const data: DismissResult | null = await res.json().catch(() => null)
+        if (!res.ok || !data) setError('Could not dismiss. The changes may have moved; refreshing.')
+        else if (data.changed.length) setError(changedMessage(data.changed.length))
+        router.refresh()
+      } catch {
+        setError('Could not dismiss. Check your connection.')
+      } finally {
+        setBusy(false)
+      }
+    },
+    [base, hover, router]
+  )
+
+  const value = React.useMemo(
+    () => ({ eventId, changes, busy, error, apply, dismiss }),
+    [eventId, changes, busy, error, apply, dismiss]
+  )
+  return <ChangesContext.Provider value={value}>{children}</ChangesContext.Provider>
+}
+
+function ChangeItem({
+  change,
+  currentTab,
+  goToAlways,
+  onNavigate,
+}: {
+  change: PanelChange
+  currentTab: PlanningTab | null
+  goToAlways: boolean
+  onNavigate?: () => void
+}) {
+  const { eventId, busy, apply, dismiss } = useChanges()
+  const { hover, flash } = useHighlightControls()
+  const { tab, key } = change.target
+  const elsewhere = tab !== currentTab
+
+  const goTo = () => {
+    onNavigate?.()
+    flash([key])
   }
 
-  if (changes.length === 0) return null
+  return (
+    <li
+      className="flex flex-col gap-2 rounded-lg border p-3 text-sm"
+      onMouseEnter={() => hover(key)}
+      onMouseLeave={() => hover(null)}
+      onFocus={() => hover(key, true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hover(null)
+      }}
+    >
+      <span className="font-medium">{change.label}</span>
+      <span className="line-clamp-3 text-muted-foreground">
+        {nothing(change.before)} {'->'} {nothing(change.after)}
+      </span>
+      {change.placeable ? (
+        change.descriptions.map((d, i) => <span key={i}>{d}</span>)
+      ) : (
+        <span className="text-muted-foreground">{change.unplaceableReason ?? "Can't place"}</span>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {change.placeable && (
+          <Button type="button" size="sm" disabled={busy} aria-label={`Apply ${change.label}`} onClick={() => apply([change])}>
+            Apply
+          </Button>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          aria-label={`Dismiss ${change.label}`}
+          onClick={() => dismiss([change])}
+        >
+          Dismiss
+        </Button>
+        {elsewhere ? (
+          <Link
+            href={`/dj/${eventId}/planning/${tab}`}
+            onClick={goTo}
+            className={cn(buttonVariants({ variant: 'link', size: 'sm' }), 'ml-auto px-0')}
+          >
+            Go to {tabLabel(tab)}
+          </Link>
+        ) : (
+          goToAlways && (
+            <Button type="button" variant="link" size="sm" className="ml-auto px-0" onClick={goTo}>
+              Show
+            </Button>
+          )
+        )}
+      </div>
+    </li>
+  )
+}
+
+// The list itself, shared by the wide rail and the phone/desktop sheet.
+function ChangesRegion({
+  goToAlways = false,
+  onNavigate,
+  listClassName,
+}: {
+  goToAlways?: boolean
+  onNavigate?: () => void
+  listClassName?: string
+}) {
+  const { changes, busy, error, apply } = useChanges()
+  const currentTab = usePlanningTab()
   const placeable = changes.filter((c) => c.placeable)
 
   return (
-    <Card role="region" aria-label="Changes from the couple">
-      <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>Changes from the couple</CardTitle>
-        {placeable.length > 1 && (
-          <Button type="button" size="sm" disabled={busy} onClick={() => apply(placeable)}>
-            Apply all
-          </Button>
-        )}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <ul className="flex flex-col gap-3">
+    <section role="region" aria-label="Changes from the couple" className="flex min-h-0 flex-col gap-3">
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <BoundedList
+        aria-label="Pending changes"
+        maxHeightClassName={listClassName}
+        controls={
+          placeable.length > 1 && (
+            <Button type="button" size="sm" className="self-start" disabled={busy} onClick={() => apply(placeable)}>
+              Apply all
+            </Button>
+          )
+        }
+      >
+        <ul className="flex flex-col gap-2">
           {changes.map((c) => (
-            <li key={c.questionId} className="flex items-start justify-between gap-3 rounded border p-3">
-              <div className="flex min-w-0 flex-col gap-1 text-sm">
-                <span className="font-medium">{c.label}</span>
-                <span className="text-muted-foreground">
-                  {summarize(c.before)} {'->'} {summarize(c.after)}
-                </span>
-                {c.placeable ? (
-                  c.descriptions.map((d, i) => <span key={i}>{d}</span>)
-                ) : (
-                  <span className="text-muted-foreground">
-                    {c.unplaceableReason ?? "Can't place"}
-                  </span>
-                )}
-              </div>
-              {c.placeable && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  aria-label={`Apply ${c.label}`}
-                  onClick={() => apply([c])}
-                >
-                  Apply
-                </Button>
-              )}
-            </li>
+            <ChangeItem
+              key={c.questionId}
+              change={c}
+              currentTab={currentTab}
+              goToAlways={goToAlways}
+              onNavigate={onNavigate}
+            />
           ))}
         </ul>
-      </CardContent>
-    </Card>
+      </BoundedList>
+    </section>
+  )
+}
+
+// Wide tier: the inbox rail, docked through RowEditorLayout's `aside`. Pass the result
+// straight to `aside`; it's null when nothing is pending, so the rail disappears.
+export function useChangesRail(): React.ReactNode {
+  const { changes } = useChanges()
+  if (changes.length === 0) return null
+  return (
+    <div className="flex min-h-0 flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground ring-1 ring-foreground/10">
+      <h2 className="text-base font-medium">Changes from the couple ({changes.length})</h2>
+      <ChangesRegion listClassName="max-h-[calc(100dvh-10rem)]" />
+    </div>
+  )
+}
+
+// S11 below wide: a banner that opens the same list in a sheet (phone) or overlay panel (desktop).
+export function ChangesBanner() {
+  const { changes } = useChanges()
+  const [open, setOpen] = React.useState(false)
+  const n = changes.length
+  // Everything handled: close, so the next batch doesn't reopen the sheet by itself.
+  if (n === 0 && open) setOpen(false)
+  if (n === 0) return null
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm xl:hidden">
+        <span>{plural(n)} from the couple</span>
+        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+          Review
+        </Button>
+      </div>
+      <RowEditor open={open} onClose={() => setOpen(false)} title={`Changes from the couple (${n})`}>
+        <ChangesRegion goToAlways onNavigate={() => setOpen(false)} listClassName="max-h-none" />
+      </RowEditor>
+    </>
   )
 }
