@@ -314,3 +314,9 @@ export async function eventSongRows(
   if (error) throw error
   return data.map((r) => ({ list: r.list, title: (r.song as { title: string }).title, source: r.source }))
 }
+
+export async function spotifyTokenRowCount(djUserId: string): Promise<number> {
+  const { data, error } = await serviceClient().from('dj_spotify_tokens').select('dj_user_id').eq('dj_user_id', djUserId)
+  if (error) throw error
+  return data.length
+}
