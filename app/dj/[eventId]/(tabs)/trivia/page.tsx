@@ -19,7 +19,7 @@ export default async function TriviaPage({
   const { event } = await requireDjOwnedEvent(eventId)
 
   const enabledApps = await getEnabledApps(eventId)
-  if (!enabledApps.includes('trivia')) redirect(`/dj/${eventId}/settings`)
+  if (!enabledApps.includes('trivia')) redirect(`/dj/${eventId}/details`)
 
   const [questions, tables] = await Promise.all([listQuestionsForEvent(eventId), listTablesForEvent(eventId)])
 

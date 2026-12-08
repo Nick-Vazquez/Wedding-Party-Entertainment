@@ -91,7 +91,7 @@ export default function LivePanel({
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-col gap-4">
+    <div className="flex w-full max-w-md flex-col gap-4">
       <a href={`/display/${joinCode}`} target="_blank" rel="noopener noreferrer" className="text-sm hover:underline">
         Open the big screen
       </a>
@@ -220,6 +220,6 @@ export default function LivePanel({
           )}
         </CardContent>
       </Card>
-    </main>
+    </div>
   )
 }

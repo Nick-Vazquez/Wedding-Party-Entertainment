@@ -1,8 +1,11 @@
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { getEnabledApps } from '@/lib/db/eventApps'
+import { getEventPhaseFields } from '@/lib/db/eventPhaseFields'
+import { requesterNamesMode } from '@/lib/domain/requester'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import RequesterNamesCard from './RequesterNamesCard'
 
 export const instant = false
 
@@ -15,11 +18,11 @@ export default async function SongRequestsPage({
 
   const { event } = await requireDjOwnedEvent(eventId)
 
-  const enabledApps = await getEnabledApps(eventId)
-  if (!enabledApps.includes('song_requests')) redirect(`/dj/${eventId}/settings`)
+  const [enabledApps, fields] = await Promise.all([getEnabledApps(eventId), getEventPhaseFields(eventId)])
+  if (!enabledApps.includes('song_requests')) redirect(`/dj/${eventId}/details`)
 
   return (
-    <main className="flex flex-col gap-4">
+    <main className="flex max-w-3xl flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle>Song Requests</CardTitle>
@@ -33,6 +36,7 @@ export default async function SongRequestsPage({
           </Link>
         </CardContent>
       </Card>
+      {fields && <RequesterNamesCard eventId={eventId} mode={requesterNamesMode(fields.branding)} />}
     </main>
   )
 }

@@ -1,17 +1,14 @@
-import { setSpotifyQueuePublic } from '@/lib/db/eventsSpotifySettings'
 import { getEnabledApps, setEnabledApps, type AppKey } from '@/lib/db/eventApps'
 import { checkImage, MAX_LOGO_BYTES } from '@/lib/storage/checkImage'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
 import { updateEventLogoUrl, updateEventQrLogoUrl, updateEventDetails, updateEventBranding } from '@/lib/db/events'
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
-import { parseBranding, MIN_SECONDS, MAX_SECONDS } from '@/lib/domain/branding'
+import { parseBranding } from '@/lib/domain/branding'
 import { parseEventStart } from '@/lib/domain/eventTime'
 import { PHASE_OVERRIDES } from '@/lib/domain/eventPhase'
 import EventStartFields from './EventStartFields'
 import JoinCodeCard from './JoinCodeCard'
-import RecapCard from './RecapCard'
 import Link from 'next/link'
-import { Fragment } from 'react'
 import { refresh, revalidatePath } from 'next/cache'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -23,7 +20,7 @@ export const instant = false
 
 // Every form here reports inline through ActionForm and refreshes instead of
 // redirecting, so saving one card never discards unsaved edits in another.
-export default async function SettingsPage({ params }: { params: Promise<{ eventId: string }> }) {
+export default async function DetailsPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
 
   const { event, userId, supabase } = await requireDjOwnedEvent(eventId)
@@ -32,23 +29,10 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
 
   const { data: eventSettings } = await supabase
     .from('events')
-    .select('spotify_queue_public, branding')
+    .select('branding')
     .eq('id', eventId)
     .single()
-  const spotifyQueuePublic = Boolean(eventSettings?.spotify_queue_public)
   const branding = parseBranding(eventSettings?.branding)
-
-  async function setSpotifyQueuePublicAction(formData: FormData): Promise<ActionResult> {
-    'use server'
-    await setSpotifyQueuePublic(eventId, formData.get('spotifyQueuePublic') === 'on')
-    refresh()
-  }
-
-  async function setShowRequesterNamesAction(formData: FormData): Promise<ActionResult> {
-    'use server'
-    await updateEventBranding(eventId, { showRequesterNames: formData.get('showRequesterNames') === 'on' })
-    refresh()
-  }
 
   async function setDjFooterAction(formData: FormData): Promise<ActionResult> {
     'use server'
@@ -60,26 +44,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
     'use server'
     // Parsing applies the default to an unknown override. Seating published has its
     // own action on the Guests tab; this patch leaves it alone (S9).
+    // Requester names moved to Song Requests (D6); this patch leaves them alone too.
     const { phaseOverride } = parseBranding({ phaseOverride: formData.get('phaseOverride') })
-    await updateEventBranding(eventId, {
-      phaseOverride,
-      preEventRequesterNames: formData.get('preEventRequesterNames') === 'on',
-    })
-    refresh()
-  }
-
-  async function setDisplayAction(formData: FormData): Promise<ActionResult> {
-    'use server'
-    const number = (name: string) => Math.round(Number(formData.get(name)))
-    // Parsing applies the defaults to anything out of range.
-    const { rotationScenes, welcomeSeconds, nowPlayingSeconds, announcementSeconds } = parseBranding({
-      rotationScenes: formData.getAll('rotationScenes'),
-      welcomeSeconds: number('welcomeSeconds'),
-      nowPlayingSeconds: number('nowPlayingSeconds'),
-      announcementSeconds: number('announcementSeconds'),
-    })
-    await updateEventBranding(eventId, { rotationScenes, welcomeSeconds, nowPlayingSeconds, announcementSeconds })
-    refresh()
+    await updateEventBranding(eventId, { phaseOverride })
+    // The section nav orders the phone drawer by phase.
+    revalidatePath('/dj/[eventId]', 'layout')
   }
 
   async function updateEventDetailsAction(formData: FormData): Promise<ActionResult> {
@@ -125,7 +94,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
   }
 
   return (
-    <main className="flex flex-col gap-4">
+    <main className="flex max-w-3xl flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle>Event details</CardTitle>
@@ -186,78 +155,47 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
         <CardContent>
           <ActionForm action={setGuestPagesAction} className="flex flex-col gap-3">
             {/* Keyed so the uncontrolled defaults follow a save; inside the form so its message survives. */}
-            <Fragment key={`${branding.phaseOverride}-${branding.preEventRequesterNames}`}>
-              <Label>
-                Phase
-                <select
-                  name="phaseOverride"
-                  defaultValue={branding.phaseOverride}
-                  className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
-                >
-                  {PHASE_OVERRIDES.map((value) => (
-                    <option key={value} value={value}>
-                      {{ auto: 'Auto (live 2 hours before start)', 'pre-event': 'Pre-event', live: 'Live' }[value]}
-                    </option>
-                  ))}
-                </select>
-              </Label>
-              <Label>
-                <input
-                  type="checkbox"
-                  name="preEventRequesterNames"
-                  defaultChecked={branding.preEventRequesterNames}
-                  className="size-4"
-                />
-                Requester names visible before the event
-              </Label>
-            </Fragment>
+            <Label key={branding.phaseOverride}>
+              Phase
+              <select
+                name="phaseOverride"
+                defaultValue={branding.phaseOverride}
+                className="h-8 rounded-lg border border-input bg-background px-2 text-sm"
+              >
+                {PHASE_OVERRIDES.map((value) => (
+                  <option key={value} value={value}>
+                    {{ auto: 'Auto (live 2 hours before start)', 'pre-event': 'Pre-event', live: 'Live' }[value]}
+                  </option>
+                ))}
+              </select>
+            </Label>
             <SubmitButton className="self-start">Save guest pages</SubmitButton>
           </ActionForm>
-          <Link href={`/dj/${eventId}/guests`} className="mt-3 inline-block text-sm text-muted-foreground hover:underline">
-            Publish seating from Guests
-          </Link>
-        </CardContent>
-      </Card>
-
-      <RecapCard eventId={eventId} keepPrivate={branding.keepRecapPrivate} />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Song request names</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ActionForm action={setShowRequesterNamesAction} className="flex flex-col gap-3">
-            <Label>
-              <input
-                type="checkbox"
-                name="showRequesterNames"
-                defaultChecked={branding.showRequesterNames}
-                className="size-4"
-              />
-              Show requester names to guests and on the requests display during the event
-            </Label>
-            <SubmitButton className="self-start">Save names setting</SubmitButton>
-          </ActionForm>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Spotify queue</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ActionForm action={setSpotifyQueuePublicAction} className="flex flex-col gap-3">
-            <Label>
-              <input
-                type="checkbox"
-                name="spotifyQueuePublic"
-                defaultChecked={spotifyQueuePublic}
-                className="size-4"
-              />
-              Show live Spotify queue on public display
-            </Label>
-            <SubmitButton className="self-start">Save</SubmitButton>
-          </ActionForm>
+          {/* S9: settings that moved to the section they control. */}
+          <ul className="mt-3 flex flex-col gap-1 text-sm text-muted-foreground">
+            <li>
+              <Link href={`/dj/${eventId}/guests`} className="hover:underline">
+                Publish seating from Guests
+              </Link>
+            </li>
+            {enabledApps.includes('song_requests') && (
+              <li>
+                <Link href={`/dj/${eventId}/song-requests`} className="hover:underline">
+                  Requester names are set in Song Requests
+                </Link>
+              </li>
+            )}
+            <li>
+              <Link href={`/dj/${eventId}/live`} className="hover:underline">
+                Display rotation and the Spotify queue are on Live
+              </Link>
+            </li>
+            <li>
+              <Link href={`/dj/${eventId}/export`} className="hover:underline">
+                Recap privacy is on Export
+              </Link>
+            </li>
+          </ul>
         </CardContent>
       </Card>
 
@@ -281,60 +219,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ event
           <Link href="/dj/account" className="text-sm text-muted-foreground hover:underline">
             Edit your business profile
           </Link>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Display</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ActionForm action={setDisplayAction} className="flex flex-col gap-3">
-            {(
-              [
-                ['welcome', 'Rotate Welcome', 'welcomeSeconds', 'Welcome seconds'],
-                ['now_playing', 'Rotate Now playing', 'nowPlayingSeconds', 'Now playing seconds'],
-              ] as const
-            ).map(([scene, label, field, secondsLabel]) => (
-              <div key={scene} className="flex flex-wrap items-center gap-4">
-                <Label>
-                  <input
-                    type="checkbox"
-                    name="rotationScenes"
-                    value={scene}
-                    defaultChecked={branding.rotationScenes.includes(scene)}
-                    className="size-4"
-                  />
-                  {label}
-                </Label>
-                <Label>
-                  {secondsLabel}
-                  <Input
-                    type="number"
-                    name={field}
-                    defaultValue={branding[field]}
-                    min={MIN_SECONDS}
-                    max={MAX_SECONDS}
-                    required
-                    className="w-24"
-                  />
-                </Label>
-              </div>
-            ))}
-            <Label>
-              Announcement seconds
-              <Input
-                type="number"
-                name="announcementSeconds"
-                defaultValue={branding.announcementSeconds}
-                min={MIN_SECONDS}
-                max={MAX_SECONDS}
-                required
-                className="w-24"
-              />
-            </Label>
-            <SubmitButton className="self-start">Save display settings</SubmitButton>
-          </ActionForm>
         </CardContent>
       </Card>
 
