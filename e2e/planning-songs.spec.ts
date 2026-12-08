@@ -5,9 +5,14 @@ import { seedEvent, teardownEvent, seedEventSong, eventSongExists, seedSongReque
 
 async function addTyped(page: Page, list: string, title: string, artist: string) {
   const section = page.getByRole('region', { name: list, exact: true })
+  // Doc 01 keyboard path: Enter in the title opens manual entry and focuses the artist; Enter there adds.
   await section.getByLabel('Song title').fill(title)
-  await section.getByLabel('Artist').fill(artist)
-  await section.getByRole('button', { name: 'Use as typed' }).click()
+  await section.getByLabel('Song title').press('Enter')
+  const artistInput = section.getByLabel('Artist', { exact: true })
+  await expect(artistInput).toBeFocused()
+  await artistInput.fill(artist)
+  await artistInput.press('Enter')
+  await expect(artistInput).toBeHidden()
 }
 
 // dnd-kit KeyboardSensor; gating mirrors e2e/trivia-editor.spec.ts.
