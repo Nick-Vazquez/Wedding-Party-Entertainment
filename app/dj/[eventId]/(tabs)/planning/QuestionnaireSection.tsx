@@ -151,16 +151,6 @@ export function QuestionnaireSection(props: Props) {
     save()
   }
 
-  function move(id: string, delta: -1 | 1) {
-    const list = [...latest.current.questions]
-    const from = list.findIndex((q) => q.id === id)
-    const to = from + delta
-    if (from === -1 || to < 0 || to >= list.length) return
-    ;[list[from], list[to]] = [list[to], list[from]]
-    update({ questions: list })
-    save()
-  }
-
   function reorder(activeId: string, overId: string) {
     const list = latest.current.questions
     const from = list.findIndex((q) => q.id === activeId)
@@ -322,7 +312,6 @@ export function QuestionnaireSection(props: Props) {
           onToggle={(id) => setExpandedId((cur) => (cur === id ? null : id))}
           onChange={changeQuestion}
           onBlur={save}
-          onMove={move}
           onReorder={reorder}
           onDelete={requestRemove}
         />

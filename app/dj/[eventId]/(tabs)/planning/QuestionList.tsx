@@ -24,7 +24,6 @@ type Props = {
   onToggle: (id: string) => void
   onChange: (id: string, next: Question, save: boolean) => void
   onBlur: () => void
-  onMove: (id: string, delta: -1 | 1) => void
   onReorder: (activeId: string, overId: string) => void
   onDelete: (id: string) => void
 }
@@ -78,7 +77,6 @@ export function QuestionList({
   onToggle,
   onChange,
   onBlur,
-  onMove,
   onReorder,
   onDelete,
 }: Props) {
@@ -96,7 +94,7 @@ export function QuestionList({
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <ul aria-label="Questions" className="flex flex-col gap-2">
-          {questions.map((q, i) => {
+          {questions.map((q) => {
             const key = momentKeyOf(q)
             const expanded = expandedId === q.id
             return (
@@ -127,26 +125,6 @@ export function QuestionList({
                       onClick={() => onToggle(q.id)}
                     >
                       {expanded ? 'Done' : 'Edit'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Move ${q.label} up`}
-                      disabled={i === 0}
-                      onClick={() => onMove(q.id, -1)}
-                    >
-                      Up
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Move ${q.label} down`}
-                      disabled={i === questions.length - 1}
-                      onClick={() => onMove(q.id, 1)}
-                    >
-                      Down
                     </Button>
                     <Button
                       type="button"

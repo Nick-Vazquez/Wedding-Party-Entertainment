@@ -123,15 +123,16 @@ test('DJ questionnaire: template, edit, reorder, link shown once, regenerate con
   await expect(items).toHaveCount(17)
   await expect(q.getByText('Last dance song')).toHaveCount(0)
 
-  // Add a single choice with two options, then move it up.
+  // Add a single choice with two options, then drag it up.
   await q.getByLabel('Question type').selectOption('single_choice')
   await q.getByRole('button', { name: 'Add question' }).click()
   await expect(items).toHaveCount(18)
   await expect(q.getByLabel('Option 1', { exact: true })).toHaveValue('Option 1')
   await expect(q.getByLabel('Option 2', { exact: true })).toHaveValue('Option 2')
   await expect(items.last()).toContainText('New question')
+  const above = (await items.nth(16).locator('p').first().textContent())!
   const move = page.waitForResponse((r) => r.url().endsWith('/questionnaire') && r.request().method() === 'PATCH')
-  await q.getByRole('button', { name: 'Move New question up' }).click()
+  await keyboardMoveUp(page, 'New question', above)
   expect((await move).ok()).toBe(true)
   await expect(items.nth(16)).toContainText('New question')
 
