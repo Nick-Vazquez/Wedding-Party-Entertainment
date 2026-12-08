@@ -1,7 +1,7 @@
 # 03 — Table numbers sorted alphabetically, not numerically
 
 **Reported:** 2026-12-07, manual testing
-**Status:** Diagnosed, not fixed
+**Status:** Fixed 2026-12-07 (ux-interactions Wave 0, [implementation-log](../ux-interactions/implementation-log.md) D-11). `naturalCompare` in `lib/domain/naturalSort.ts`; `listTablesForEvent` and the leaderboard tie-break use it.
 
 ## Symptom
 
