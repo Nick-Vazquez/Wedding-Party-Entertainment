@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 
   try {
     const tokens = await exchangeCodeForTokens(code)
-    await saveTokens(data.user.id, tokens.accessToken, tokens.refreshToken, tokens.expiresAt)
+    await saveTokens(data.user.id, tokens.accessToken, tokens.refreshToken, tokens.expiresAt, tokens.scope)
   } catch {
     redirect('/dj?spotify=error&reason=exchange_failed')
   }
