@@ -6,15 +6,15 @@ A design pass on mobile web interaction problems. Each problem gets the same tre
 
 | # | Topic | Status |
 |---|---|---|
-| 01 | [Song entry: manual entry as a reversible next step](01-song-entry.md) | Direction decided, details open |
-| 02 | [Guests pane: bounded list, search, tables move in](02-guests-pane.md) | Decided; mobile table filter is a follow-up |
-| 03 | [DJ web layout: using desktop width for pre-event planning](03-dj-web-layout.md) | Decided |
-| 04 | [Trivia host controls: one primary step, deliberate navigation, answered-table avatars](04-trivia-host-controls.md) | Decided |
-| 05 | [Mobile table filter on the Guests pane](05-mobile-table-filter.md) | Decided |
+| 01 | [Song entry: manual entry as a reversible next step](01-song-entry.md) | Decided; implemented (Wave 1A) |
+| 02 | [Guests pane: bounded list, search, tables move in](02-guests-pane.md) | Decided; implemented (Wave 1B); mobile table filter done in 05 |
+| 03 | [DJ web layout: using desktop width for pre-event planning](03-dj-web-layout.md) | Decided; implemented (Waves 1C and 2A) |
+| 04 | [Trivia host controls: one primary step, deliberate navigation, answered-table avatars](04-trivia-host-controls.md) | Decided; implemented (Wave 2B) |
+| 05 | [Mobile table filter on the Guests pane](05-mobile-table-filter.md) | Decided; implemented (Wave 2C) |
 
 Also: [device QA checklist](device-qa-checklist.md), for behaviour only visible on real phones.
 
-Implementation: [implementation-log.md](implementation-log.md) records what was built on branch `worktree-ux-interactions` (docs 01, 02 and 03's navigation and settings moves) and every decision made along the way. The Planning workspace (03, option D) is still to do.
+Implementation: [implementation-log.md](implementation-log.md) records what was built on branch `worktree-ux-interactions` (docs 01 to 05, including the Planning workspace) and every decision made along the way.
 
 ## Backlog from bug triage (`../bug-triage-dec-7/`)
 

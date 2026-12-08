@@ -339,3 +339,29 @@ Added `--success` / `--success-foreground` beside `--destructive` and mapped to 
 - The primary reveal is two writes (session, then question). If the second fails the session says `revealed` without `revealed_at`; the error surfaces and pressing Reveal again isn't possible (the primary now says Next). This is the pre-existing shape; an RPC would make it atomic.
 - D-3 still applies: `SessionControl` and `AnswerTally` have no component tests; the e2e suite covers them.
 
+### D-52. Phone table filter: `ChipRow` on a shared `ScrollStrip` (Wave 2C)
+
+- `components/patterns/ScrollStrip` is the horizontal S13 strip: sideways scroll, no scrollbar, a mask fade on each edge where content continues. `SubTabs` now renders through it instead of its own copy. The fade itself moved to `fadeMask(axis, cues)` in `overflowCues.ts`, which `BoundedList` shares too.
+- `components/patterns/ChipRow` is a single-select row of `aria-pressed` buttons in a labelled `group`: 44px tall, filled with `primary` when selected. A chip can take an `ariaLabel`, so a table chip reads "Table 4, 8 guests" instead of "Table 4 8".
+- The selected chip is scrolled into view on change. The offset comes from `revealDelta` (pure, tested), applied with `scrollBy` on the strip, not `scrollIntoView`, so the page never scrolls vertically. It leaves 28px so the chip clears the edge fade. The first reveal (mount, e.g. after resizing from desktop) is instant, later ones smooth unless reduced motion is set.
+- The row is rendered in the guest list's controls slot, outside the scroll area (S3), at the Phone tier only. Desktop keeps the select and Wide keeps the rail; the tier switch is `useTier()` as before (D-24), so the server renders the chip row (S8).
+
+### D-53. One table filter for every tier; S17 copy is a pure helper
+
+- **Replaces D-21's "ignored on phone".** The chip row, the select and the rail read and write the same React state, so resizing or rotating keeps the filter. `resolveTableFilter` keeps the fallback to All when the filtered table is deleted.
+- `filterScope`, `filterSummary` and `emptyGuestsMessage` in `lib/domain/guestList.ts` produce the copy. The heading keeps the totals ("Guests (142 · 9 unassigned)"). Under it, a polite live line describes what is shown when anything narrows the list: "Showing 2 guests at Table 4 matching "ana"", "Showing 9 unassigned guests". The empty state names the same combination: "No guests at Table 4 match "ana"", "No unassigned guests match "ana"". Bare-number labels go through `tableDisplayName`, so "4" reads "Table 4".
+- **Add shortcut with a table filter:** the add form's table select already defaulted to the active filter's table (it's keyed on it, Wave 1B). Now the chip row drives it too, so "Add "ana" as a guest" under a Table 4 filter adds Ana at Table 4. Under Unassigned or All it stays Unassigned.
+
+### D-54. Planning: one right-edge surface at desktop (closes D-45's gap)
+
+- `ChangesBanner` owns the Review panel's open state, so it also enforces S5. **Review** blurs the focused field, clears `?item=` and `?question=` with the existing `useUrlSelection` setters, then opens. Opening a row while Review is open closes Review: the banner watches the two params and closes on the change from no row to a row. Reacting only to that change matters, because right after Review clears the params a render can still see the old value.
+- **No dirty confirm here.** Both Planning editors autosave on blur (D-41), so "dirty" means a write in flight, not a draft. Blurring first commits the field, the same as switching rows. D-37's confirm is for the Guests editors, which have unsaved drafts; they don't share a page with Review.
+- The param names moved to `planning/rowParams.ts` so the sections and the banner share them. `ChangesBanner` now reads search params, so `PlanningShell` wraps it in `<Suspense>` (cache components).
+- It applies at every tier. On phone both are modal sheets, so the case can't come up; at wide the banner and its panel are hidden and the rail already yields to the editor (D-43).
+
+### D-55. Flags from Wave 2C
+
+- D-3 still applies: `ChipRow` and `ScrollStrip` have no component tests. `revealDelta` and `fadeMask` are tested; the chip row is covered by `e2e/dj-guests.spec.ts` (phone, then resized to desktop).
+- The "Unassigned" filter keeps Wave 1B's semantics (`tableId` null), while the unassigned *count* also includes guests pointing at an unknown table. They only differ for dangling ids, which deletes don't leave behind (D-19).
+- The live summary line under the heading is always mounted (an empty live region is needed for announcements), so the header has a 4px gap even when it's empty.
+

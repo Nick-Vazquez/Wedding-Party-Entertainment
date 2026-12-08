@@ -2,6 +2,7 @@
 
 **Raised:** 2026-12-07, follow-up from [02](02-guests-pane.md), decision 6
 **Status:** Decided 2026-12-08 (made autonomously during implementation; see the implementation log, D-39)
+**Implemented:** 2026-12-08, Wave 2C (implementation log D-52 to D-55). `components/patterns/ChipRow` on `ScrollStrip` (S13), the shared filter in `GuestsWorkspace`, and the composed copy in `lib/domain/guestList.ts` (`filterSummary`, `emptyGuestsMessage`). Added beyond the doc: with a table filter active, the "Add "{q}"" shortcut pre-selects that table in the add form (D-53).
 **Standards recorded:** S17 (search filters as you type, adopted from the candidate list)
 
 ## Gripe

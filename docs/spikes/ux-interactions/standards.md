@@ -174,7 +174,7 @@ Anything that only fits on Wide degrades the same way down the tiers:
 |---|---|---|---|
 | Side panel / editor | Docked | Overlays the content from the right | Bottom sheet |
 | Rail that summarises (changes inbox) | Docked column | Overlay panel | Banner ("3 changes · Review") that opens a sheet |
-| Rail that filters (tables) | Docked column | `<select>` above the list | Mobile filter (follow-up in 02) |
+| Rail that filters (tables) | Docked column | `<select>` above the list | Chip row ([05](05-mobile-table-filter.md)) |
 | Navigation | Labelled sidebar | Icon sidebar | Drawer |
 
 **Rule:**
