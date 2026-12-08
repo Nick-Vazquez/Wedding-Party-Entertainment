@@ -97,20 +97,26 @@ export async function getPendingRequestEventId(requestId: string): Promise<strin
   return data?.event_id ?? null
 }
 
-// Lets the accept/reject routes authorize the caller against the request's owning
-// event instead of trusting a djUserId supplied in the request body. Returns false
-// for an unknown requestId too, so a stale id is rejected rather than silently
-// no-op'ing.
-export async function requestBelongsToDj(requestId: string, djUserId: string) {
+// Lets the accept/reject actions authorize the caller against the request's owning
+// event and read the track id server-side instead of trusting client input. Null
+// for an unknown, foreign or already actioned request, so a stale id is rejected
+// rather than re-queued on Spotify.
+export async function findDjPendingRequest(
+  requestId: string,
+  eventId: string,
+  djUserId: string
+): Promise<{ spotifyTrackId: string } | null> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('song_requests')
-    .select('id, events!inner(dj_user_id)')
+    .select('spotify_track_id, events!inner(dj_user_id)')
     .eq('id', requestId)
+    .eq('event_id', eventId)
+    .eq('status', 'pending')
     .eq('events.dj_user_id', djUserId)
     .maybeSingle()
   if (error) throw error
-  return data !== null
+  return data ? { spotifyTrackId: data.spotify_track_id as string } : null
 }
 
 // Both status transitions return whether they actually changed a row: RLS can

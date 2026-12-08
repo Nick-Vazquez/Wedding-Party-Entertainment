@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useOptimistic, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
 import { listEventSongs } from '@/lib/db/eventSongs'
 import { flagDoNotPlay } from '@/lib/domain/doNotPlay'
+import { withoutRequest } from '@/lib/domain/requestRanking'
 import type { EventSong } from '@/lib/domain/songLists'
 import { RequestList } from '@/components/RequestList'
 import { RowAlert } from '@/components/RowAlert'
 import { useSpotifyQueuePoll } from '@/components/useSpotifyQueuePoll'
 import { Button } from '@/components/ui/button'
 import type { RankedRequest } from '@/components/RequestRow'
+import { acceptSongRequest, rejectSongRequest, type RequestActionResult } from './requestActions'
 
 export default function QueueControl({
   eventId,
@@ -82,48 +84,38 @@ export default function QueueControl({
     return () => window.removeEventListener('focus', reload)
   }, [eventId])
 
-  const doNotPlayFlags = flagDoNotPlay(requests, doNotPlay)
+  // A handled row leaves the list at once; on failure it comes back with its alert.
+  const [visibleRequests, hideRequest] = useOptimistic(requests, withoutRequest)
+  const doNotPlayFlags = flagDoNotPlay(visibleRequests, doNotPlay)
 
-  async function accept(request: RankedRequest) {
+  function handle(request: RankedRequest, action: typeof acceptSongRequest) {
     setRowErrors((prev) => ({ ...prev, [request.id]: '' }))
-    const response = await fetch(`/api/requests/${request.id}/accept`, {
-      method: 'POST',
-      body: JSON.stringify({ spotifyTrackId: request.spotifyTrackId }),
+    startTransition(async () => {
+      hideRequest(request.id)
+      const result = await action(eventId, request.id).catch((): RequestActionResult => ({ ok: false, error: 'ERROR' }))
+      // Updates after an await must be re-wrapped to stay in the transition.
+      startTransition(() => {
+        if (result.ok) setRequests((prev) => withoutRequest(prev, request.id))
+        else setRowErrors((prev) => ({ ...prev, [request.id]: result.error }))
+      })
     })
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}))
-      if (body.error === 'NO_ACTIVE_DEVICE') {
-        setRowErrors((prev) => ({ ...prev, [request.id]: 'NO_ACTIVE_DEVICE' }))
-      } else if (body.error === 'RECONNECT_SPOTIFY') {
-        setRowErrors((prev) => ({ ...prev, [request.id]: 'RECONNECT_SPOTIFY' }))
-      } else {
-        setRowErrors((prev) => ({ ...prev, [request.id]: 'ERROR' }))
-      }
-    }
-  }
-
-  async function reject(request: RankedRequest) {
-    setRowErrors((prev) => ({ ...prev, [request.id]: '' }))
-    const response = await fetch(`/api/requests/${request.id}/reject`, { method: 'POST' })
-    if (!response.ok) {
-      setRowErrors((prev) => ({ ...prev, [request.id]: 'ERROR' }))
-    }
   }
 
   return (
-    <main className="flex flex-col gap-4 p-4">
-      <h1 className="text-lg font-semibold">Song requests</h1>
+    <main className="flex flex-col gap-4">
+      <h2 className="text-lg font-semibold">Song requests</h2>
       {needsReconnect && <RowAlert kind="RECONNECT_SPOTIFY" />}
       <RequestList
-        requests={requests}
+        requests={visibleRequests}
+        emptyMessage="No pending requests."
         showRequesters
         showPreEventTags
         doNotPlayFlags={doNotPlayFlags}
         rowAlerts={rowErrors}
         renderActions={(r) => (
           <>
-            <Button onClick={() => accept(r)}>Accept</Button>
-            <Button variant="outline" onClick={() => reject(r)}>
+            <Button onClick={() => handle(r, acceptSongRequest)}>Accept</Button>
+            <Button variant="outline" onClick={() => handle(r, rejectSongRequest)}>
               Reject
             </Button>
           </>

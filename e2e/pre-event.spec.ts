@@ -64,7 +64,7 @@ test('pre-event page, seating toggle, tagged pre-request and override to live', 
 
   const dj = await browser.newPage()
   await loginAsDj(dj, djEmail)
-  await dj.goto(`/dj/${eventId}/requests`)
+  await dj.goto(`/dj/${eventId}/song-requests`)
   const row = dj.locator('[data-slot="card"]').filter({ hasText: title })
   await expect(row.getByText('pre-event', { exact: true })).toBeVisible()
   await expect(row.getByText('requested by Early Ellen')).toBeVisible()
