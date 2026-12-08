@@ -34,7 +34,7 @@ async function keyboardMoveUp(page: Page, list: string, handleIndex: number) {
 
 test('planning tab: song lists', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
-  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await page.goto(`/dj/${seededEvent.eventId}/planning/songs`)
   await expect(page.getByRole('heading', { name: 'Songs' })).toBeVisible()
 
   const dnp = page.getByRole('region', { name: 'Do not play', exact: true })
@@ -82,7 +82,7 @@ test("planning songs: another DJ's song is untouchable, own song deletable, bad 
     expect((await page.request.delete(`/api/dj/${seededEvent.eventId}/songs/not-a-uuid`)).status()).toBe(404)
     expect((await page.request.patch(`/api/dj/not-a-uuid/songs/${own.id}`, { data: { note: null } })).status()).toBe(404)
 
-    await page.goto(`/dj/${seededEvent.eventId}/planning`)
+    await page.goto(`/dj/${seededEvent.eventId}/planning/songs`)
     const must = page.getByRole('region', { name: 'Must play', exact: true })
     await must.getByRole('button', { name: 'Remove Mine' }).click()
     await expect(must.getByText('Mine')).toHaveCount(0)

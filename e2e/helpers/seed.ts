@@ -315,6 +315,12 @@ export async function questionnaireState(
   return data
 }
 
+export async function questionnaireAppliedAnswers(eventId: string): Promise<Record<string, unknown>> {
+  const { data, error } = await serviceClient().from('questionnaires').select('applied_answers').eq('event_id', eventId).single()
+  if (error) throw error
+  return data.applied_answers
+}
+
 // Stands in for the couple's autosave: sets answers and the submitted state.
 export async function setQuestionnaireAnswers(eventId: string, answers: Record<string, unknown>): Promise<void> {
   const stamp = new Date().toISOString()

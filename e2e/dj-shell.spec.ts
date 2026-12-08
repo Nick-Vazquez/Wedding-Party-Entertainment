@@ -16,7 +16,7 @@ test('entering an event lands on the section for its phase; deep links stay put'
   await loginAsDj(page, djEmail)
 
   await page.goto(`/dj/${eventId}`)
-  await expect(page).toHaveURL(new RegExp(`/dj/${eventId}/planning$`))
+  await expect(page).toHaveURL(new RegExp(`/dj/${eventId}/planning/run-of-show$`))
   const nav = page.getByRole('navigation', { name: 'Event sections' })
   await expect(nav.getByRole('link', { name: 'Planning' })).toHaveAttribute('aria-current', 'page')
 
