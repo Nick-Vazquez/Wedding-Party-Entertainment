@@ -263,3 +263,45 @@ Triage 02 and 04 had diagnoses but no interaction design, so [04-trivia-host-con
 ### D-39. Phone table filter is a chip row
 
 [05-mobile-table-filter](05-mobile-table-filter.md) picks a horizontal chip row over a filter sheet or the native select: one tap, and the state is always visible. The filter is shared across tiers, which replaces D-21's "ignored on phone". The "search filters as you type" candidate is adopted as S17, with AND composition. Guest song request search stays submit-to-search because it hits an external, rate-limited catalog.
+
+### D-40. Planning sub-tabs are route segments under a shared layout (Wave 2A)
+
+- The sub-tabs are `/planning/run-of-show`, `/planning/questionnaire` and `/planning/songs`. S7 navigation state: plain `<Link>`s, one history entry per tab, Back walks them.
+- `/planning` goes to Run of show through a `next.config.ts` redirect (307), not a page-level `redirect()`. A page redirect would render the Planning layout (and its changes query) first. The phase entry redirect now lands on `/planning/run-of-show` directly. `SectionNav`'s Planning item keeps `href=/planning`, so the longest-prefix match marks it on every sub-tab.
+- `components/patterns/SubTabs` renders the strip: `aria-current` by longest prefix (`activeSectionKey`), 44px targets below `lg`, and a horizontal S13 fade when it scrolls. A tab gets a dot when a pending change lands there.
+- `planning/layout.tsx` loads the pending changes and wraps the tabs in the highlight and changes providers, so the inbox and its highlights survive switching tabs. Sub-tab navigation doesn't re-render the layout; `router.refresh()` after apply or dismiss refreshes both.
+- **Cost:** on a full load the layout and the page both read the run of show and songs (and the questionnaire). They aren't deduplicated with React `cache`, because the page queries already differ in shape. Revisit if Planning feels slow.
+- `/dj/[eventId]/run-of-show/print` is unchanged. It's a standalone print route outside `(tabs)`, linked from the Run of show tab.
+
+### D-41. Row editors in Planning
+
+- Run-of-show items open in `RowEditor` as `?item=<id>`, questions as `?question=<id>` (`useUrlSelection`, replaced, never pushed). The collapsed rows are read-only with a `›` (S4). dnd-kit reordering stays on the list.
+- Both editors autosave on blur, so **dirty means a write is in flight** (S7 `beforeunload`). Switching rows doesn't ask: opening or closing first blurs the focused field, so its value commits even when the close comes from Escape, a swipe or Android back. That also applies to an unapplied time edit: it commits with the "shift the items after" choice as it stands, as a blur always did.
+- Question **Up**, **Down** and **Delete** moved from every row into the editor footer (S4). Deleting a question the couple answered confirms with `ConfirmDestructive` (S14), replacing the inline alert. An unanswered question still deletes straight away, as before.
+- Deleting a run-of-show item now confirms (S14). For an item with a moment key the consequence adds that questionnaire answers for it have nowhere to land.
+- Songs follow the S5 exception: the note is one short inline field, so there's no row editor, and Remove stays on the row.
+
+### D-42. Triage 01: questionnaire rows show the couple's answer
+
+- `formatAnswer` (`lib/domain/answerFormat.ts`) replaces `ChangesPanel`'s private `summarize`. It covers all five answer shapes and returns `''` for no answer, so each caller picks its own empty copy ("Nothing" in the change diff).
+- Rows show the couple's **saved** answers (`answers`, not `applied_answers`), so an answer stays visible after it's applied. Muted, clamped to two lines.
+- **Empty copy:** a required question with no answer says "No answer yet"; an optional one shows nothing, so the list doesn't fill with noise before the couple starts. Sections never show an answer.
+- `answeredIds` is gone; delete and replace warnings derive from `answers`. `parseAnswers` builds a null-prototype object, which Client Component props refuse, so the page spreads it into a plain one.
+
+### D-43. The changes rail and its smaller forms
+
+- **Layout:** `RowEditorLayout` gained an `aside` prop: a wide-only rail in the editor's 380px column, shown only while no editor is open (decision 5). Callers pass `null` when there's nothing to show and the column goes away. Below wide the caller renders the smaller form itself.
+- **Targets:** `changeTarget` (`lib/domain/planningTargets.ts`) maps a change's planned actions to a sub-tab and a row key: a moment's item, the couple details, a song list, or else the question itself (seen-only and unplaceable changes). Rows tag themselves through `useTargetHighlight(key)`.
+- **Highlight:** `components/patterns/TargetHighlight` is the generic half of the "Pending-items inbox" and "Show the effect where it lands" candidates. Hovering or focusing a change highlights its row; keyboard focus also scrolls it into view. After apply, the rows the applied changes wrote to flash for 2.5s and scroll into view.
+- **Other sub-tabs:** a change that lands elsewhere shows "Go to {tab}" instead of switching tabs on hover. Switching on hover would navigate under the pointer and add a history entry for every change scanned. "Go to" is a normal link, and the target flashes once the tab renders.
+- **Below wide:** a banner ("2 changes from the couple · Review") under the sub-tabs opens the same list in a `RowEditor` used standalone: bottom sheet on phone, overlay panel at desktop. No new drawer wrapper was needed. Each change there also has "Show", which closes the sheet and flashes the row. The sheet's open state is local, not URL: it's a review surface, not a row. It closes itself when the last change is handled.
+
+### D-44. Dismiss is new
+
+The brief listed Dismiss as an existing action; only Apply existed. `POST /api/dj/[eventId]/questionnaire/dismiss` records the couple's current answer as reviewed (`applied_answers`) without touching the run of show or song lists. It uses the same fingerprint guard and error contract as apply, and `recordSeen` (pure, tested) now builds the new reviewed set for both. No migration. It lets the DJ clear an unplaceable change, or one they handled by hand.
+
+### D-45. Flags from Wave 2A
+
+- **D-3 still applies:** `SubTabs`, `TargetHighlight` and the `aside` slot have no component tests. They're covered by `e2e/planning-workspace.spec.ts` (wide and phone).
+- At wide, an open editor hides the rail, so the only sign of pending changes is the sub-tab and section dots until it closes. That's decision 5 as written.
+- At desktop the review panel and a row editor's panel are both right-edge overlays. Opening Review while an editor is open stacks them, with the review on top. Closing either works, but S5's "one right-edge surface" isn't enforced across the two.
