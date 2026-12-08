@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describeAction, diffAnswers, fingerprintAnswer, planApply, type ApplyAction, type ApplyContext, type Change } from '@/lib/domain/questionnaireApply'
 import type { Answers } from '@/lib/domain/questionnaire'
+import { isValidPhone } from '@/lib/domain/planning'
+import { InvalidInputError } from '@/lib/domain/runOfShowInput'
 import { addEventSong, listEventSongs, removeEventSong } from './eventSongs'
 import { getQuestionnaire, markApplied, type QuestionnaireRow } from './questionnaires'
 import { getPlanning, listRunOfShow, updateItem, updatePlanning } from './runOfShow'
@@ -90,6 +92,14 @@ export async function executeApply(supabase: SupabaseClient, eventId: string, ac
         await updatePlanning(supabase, eventId, { couple: { people: current.couple.people, introduction: a.text } })
         break
       }
+      case 'set_contact_name':
+        await updatePlanning(supabase, eventId, { contactName: a.text })
+        break
+      case 'set_contact_phone':
+        // Checked here (not only by updatePlanning) so the DJ sees why it failed.
+        if (!isValidPhone(a.text)) throw new InvalidInputError('Not a valid phone number')
+        await updatePlanning(supabase, eventId, { contactPhone: a.text })
+        break
       case 'add_songs':
         // DUPLICATE means it is already on the list, which is the goal.
         for (const song of a.songs) await addEventSong(supabase, eventId, a.list, song, null, 'client')

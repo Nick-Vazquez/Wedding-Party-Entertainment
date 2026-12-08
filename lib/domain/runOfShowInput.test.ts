@@ -98,14 +98,31 @@ describe('planning patch and merge', () => {
   })
 
   it('merges only sent fields onto the current planning', () => {
-    const current = parsePlanning({ venueAndContacts: 'Hall', hardStop: 1380 })
+    const current = parsePlanning({ venueName: 'Hall', hardStop: 1380 })
     const p = parsePlanningPatch({ hardStop: null })
     if (!p.ok) throw new Error('expected ok')
     expect(mergePlanning(current, p.patch)).toEqual({
       couple: { people: [], introduction: '' },
-      venueAndContacts: 'Hall',
+      venueName: 'Hall',
+      venueAddress: '',
+      contactName: '',
+      contactPhone: '',
+      notes: '',
+      notesOnPrintouts: false,
       hardStop: null,
     })
+  })
+
+  it('rejects the legacy key and invalid venue/contact/notes values', () => {
+    expect(parsePlanningPatch({ venueAndContacts: 'x' }).ok).toBe(false)
+    expect(parsePlanningPatch({ contactPhone: 'call me' }).ok).toBe(false)
+    expect(parsePlanningPatch({ notes: 'x'.repeat(4001) }).ok).toBe(false)
+    expect(parsePlanningPatch({ notesOnPrintouts: 'true' }).ok).toBe(false)
+  })
+
+  it('trims venue/contact text and accepts the notes toggle', () => {
+    const p = parsePlanningPatch({ venueName: ' Hall ', contactPhone: ' 555-123-4567 ', notesOnPrintouts: true })
+    expect(p).toEqual({ ok: true, patch: { venueName: 'Hall', contactPhone: '555-123-4567', notesOnPrintouts: true } })
   })
 })
 

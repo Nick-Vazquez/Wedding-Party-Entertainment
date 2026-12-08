@@ -136,6 +136,8 @@ export function QuestionEditor({ question, moments, onChange, onBlur }: Props) {
           >
             <option value="none">Nothing (just a note)</option>
             <option value="couple_introduction">How the couple is introduced</option>
+            <option value="contact_name">Contact name</option>
+            <option value="contact_phone">Contact phone number</option>
           </select>
         </Label>
       )}

@@ -17,6 +17,9 @@ export type ApplyAction =
   | { kind: 'set_moment_people'; itemId: string; people: AnnouncedPerson[] }
   | { kind: 'set_couple_people'; people: { name: string; phonetic: string }[] }
   | { kind: 'set_couple_introduction'; text: string }
+  | { kind: 'set_contact_name'; text: string }
+  // Format is validated when executed; an invalid number fails that question's apply.
+  | { kind: 'set_contact_phone'; text: string }
   | { kind: 'add_songs'; list: SongListKey; songs: SongRef[] }
   | { kind: 'remove_client_songs'; list: SongListKey; songIds: string[] }
   | { kind: 'mark_seen' }
@@ -104,11 +107,19 @@ export function planApply(change: Change, question: Question, ctx: ApplyContext)
       if (!item) return unplaceable(momentKey)
       return [{ kind: 'set_moment_people', itemId: item.id, people }]
     }
-    case 'short_text':
-      if (question.target === 'couple_introduction') {
-        return [{ kind: 'set_couple_introduction', text: typeof after === 'string' ? after : '' }]
+    case 'short_text': {
+      const text = typeof after === 'string' ? after : ''
+      switch (question.target) {
+        case 'couple_introduction':
+          return [{ kind: 'set_couple_introduction', text }]
+        case 'contact_name':
+          return [{ kind: 'set_contact_name', text: text.trim() }]
+        case 'contact_phone':
+          return [{ kind: 'set_contact_phone', text: text.trim() }]
+        case 'none':
+          return [{ kind: 'mark_seen' }]
       }
-      return [{ kind: 'mark_seen' }]
+    }
     case 'song_list': {
       if (question.target === 'none') return [{ kind: 'mark_seen' }]
       const list = question.target
@@ -153,6 +164,10 @@ export function describeAction(a: ApplyAction, ctx: ApplyContext): string {
       return "Sets the couple's names"
     case 'set_couple_introduction':
       return 'Sets how to introduce the couple'
+    case 'set_contact_name':
+      return a.text ? 'Sets the contact name' : 'Clears the contact name'
+    case 'set_contact_phone':
+      return a.text ? 'Sets the contact phone number' : 'Clears the contact phone number'
     case 'add_songs':
       return `Adds ${plural(a.songs.length, 'song', 'songs')} to ${LIST_LABEL[a.list]}`
     case 'remove_client_songs':

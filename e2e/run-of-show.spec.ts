@@ -289,7 +289,7 @@ test('run of show print: deleting an item advances Last updated', async ({ page,
 
 test('planning is not readable through the public API', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
-  expect((await page.request.patch(`/api/dj/${seededEvent.eventId}/planning`, { data: { venueAndContacts: 'SECRET-VENUE' } })).ok()).toBe(true)
+  expect((await page.request.patch(`/api/dj/${seededEvent.eventId}/planning`, { data: { venueName: 'SECRET-VENUE' } })).ok()).toBe(true)
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
