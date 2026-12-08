@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const maybeSingle = vi.fn()
 const upsert = vi.fn(async () => ({ error: null }))
-const update = vi.fn(() => ({ eq: async () => ({ error: null }) }))
+const updateEq = vi.fn(async (): Promise<{ error: { message: string } | null }> => ({ error: null }))
+const update = vi.fn(() => ({ eq: updateEq }))
 vi.mock('@/lib/supabase/serverClient', () => ({
   createClient: async () => ({
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }), upsert, update }),
@@ -39,6 +40,29 @@ describe('getValidAccessToken refresh', () => {
     refreshAccessToken.mockResolvedValue({ accessToken: 'new', expiresAt: 'later', scope: null })
     await getValidAccessToken('dj1')
     expect(update).toHaveBeenCalledWith({ access_token: 'new', expires_at: 'later' })
+  })
+
+  it('stores a rotated refresh token', async () => {
+    refreshAccessToken.mockResolvedValue({ accessToken: 'new', refreshToken: 'r2', expiresAt: 'later', scope: null })
+    await getValidAccessToken('dj1')
+    expect(update).toHaveBeenCalledWith({ access_token: 'new', expires_at: 'later', refresh_token: 'r2' })
+  })
+
+  it('keeps the stored refresh token when the refresh omits it', async () => {
+    refreshAccessToken.mockResolvedValue({ accessToken: 'new', refreshToken: null, expiresAt: 'later', scope: null })
+    await getValidAccessToken('dj1')
+    expect(update).toHaveBeenCalledWith({ access_token: 'new', expires_at: 'later' })
+  })
+
+  it('logs a failed save without tokens and still returns the access token', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    refreshAccessToken.mockResolvedValue({ accessToken: 'new', refreshToken: 'r2', expiresAt: 'later', scope: null })
+    updateEq.mockResolvedValueOnce({ error: { message: 'row has new r2' } })
+
+    await expect(getValidAccessToken('dj1')).resolves.toBe('new')
+
+    expect(log.mock.calls).toEqual([['Failed to save refreshed Spotify tokens']])
+    log.mockRestore()
   })
 })
 

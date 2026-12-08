@@ -50,6 +50,7 @@ export async function refreshAccessToken(refreshToken: string, fetchImpl: typeof
   const data = await response.json()
   return {
     accessToken: data.access_token as string,
+    refreshToken: (data.refresh_token ?? null) as string | null,
     expiresAt: new Date(Date.now() + data.expires_in * 1000).toISOString(),
     scope: (data.scope ?? null) as string | null,
   }
