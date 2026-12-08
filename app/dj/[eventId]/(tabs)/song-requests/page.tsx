@@ -1,38 +1,34 @@
 import { requireDjOwnedEvent } from '@/lib/auth/requireDjOwnedEvent'
 import { getEnabledApps } from '@/lib/db/eventApps'
+import { loadRankedRequests } from '@/lib/db/rankedRequests'
+import { listEventSongs } from '@/lib/db/eventSongs'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import QueueControl from './QueueControl'
 
+// Reads request-scoped data (cookies via the Supabase server client), so it
+// renders as a blocking route rather than needing a Suspense boundary.
 export const instant = false
 
-export default async function SongRequestsPage({
-  params,
-}: {
-  params: Promise<{ eventId: string }>
-}) {
+export default async function SongRequestsPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params
-
-  const { event } = await requireDjOwnedEvent(eventId)
+  const { userId, supabase } = await requireDjOwnedEvent(eventId)
 
   const enabledApps = await getEnabledApps(eventId)
   if (!enabledApps.includes('song_requests')) redirect(`/dj/${eventId}/settings`)
 
+  const [{ requests }, doNotPlay, { data: eventSettings }] = await Promise.all([
+    loadRankedRequests(supabase, eventId),
+    listEventSongs(supabase, eventId, 'do_not_play'),
+    supabase.from('events').select('spotify_queue_public').eq('id', eventId).single(),
+  ])
+
   return (
-    <main className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Song Requests</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href={`/dj/${event.id}/requests`}
-            className="text-sm font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Manage song requests
-          </Link>
-        </CardContent>
-      </Card>
-    </main>
+    <QueueControl
+      eventId={eventId}
+      djUserId={userId}
+      initialRequests={requests}
+      initialDoNotPlay={doNotPlay}
+      spotifyQueuePublic={Boolean(eventSettings?.spotify_queue_public)}
+    />
   )
 }
