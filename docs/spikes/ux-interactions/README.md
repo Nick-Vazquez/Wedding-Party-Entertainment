@@ -12,6 +12,8 @@ A design pass on mobile web interaction problems. Each problem gets the same tre
 
 Also: [device QA checklist](device-qa-checklist.md), for behaviour only visible on real phones.
 
+Implementation: [implementation-log.md](implementation-log.md) records what was built on branch `worktree-ux-interactions` (docs 01, 02 and 03's navigation and settings moves) and every decision made along the way. The Planning workspace (03, option D) is still to do.
+
 ## Backlog from bug triage (`../bug-triage-dec-7/`)
 
 | Interaction type | Source | Gripe |

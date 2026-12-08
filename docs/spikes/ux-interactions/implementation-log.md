@@ -236,3 +236,14 @@ D-30 lists Song Requests as a full-width page. Today it's one link and the names
 - **"Event details" as a page title:** the tabs have no per-page heading, so the phone trigger is the only place the standalone label appears. If tabs get page headings, use `standaloneLabel`.
 - `e2e/all-night-display.spec.ts` now finds the announcement field by role: "Announcement seconds" sits on the same page and matched `getByLabel('Announcement')`.
 - Out of scope, as planned: the Planning workspace (03 option D, sub-tabs and the changes rail).
+
+### D-36. Trivia `QuestionForm` delete now confirms (closes D-13)
+
+The editor's **Delete** button deleted the open question straight away, which broke S14. It now uses `ConfirmDestructive` with the same consequence text as the delete on the list row (answers are deleted, and the question stops counting toward scores).
+
+### D-37. Guests pane: switching rows asks before discarding unsaved edits
+
+Found in review. This refines D-23.
+- **Before:** opening another row while the editor was dirty reset `dirty` and remounted the editor body. The draft was lost silently, and it was easy to hit at desktop and wide, where the list stays clickable beside the editor. Separately, a successful rename never cleared `dirty`, so leaving afterwards raised a false "unsaved changes" prompt.
+- **Now:** switching to a different row while dirty asks "Discard unsaved changes?" first (a native `confirm`, consistent with the S7 `beforeunload` guard). A successful rename clears `dirty`.
+- Closing with ✕ or Escape still discards without asking. Closing is a deliberate exit, while tapping a neighbouring row isn't.

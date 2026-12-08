@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ConfirmDestructive } from '@/components/patterns/ConfirmDestructive'
 import { cn } from '@/lib/utils'
 import { validateQuestionDraft } from '@/lib/domain/questionValidation'
 
@@ -252,9 +253,23 @@ export function QuestionForm({
           </Button>
         )}
         {onDelete && (
-          <Button type="button" variant="destructive" onClick={onDelete}>
-            Delete
-          </Button>
+          <ConfirmDestructive
+            title="Delete question?"
+            consequence={
+              <>
+                <p className="font-medium text-foreground">{draft.text || 'Untitled question'}</p>
+                <p className="mt-1">Any answers tables gave to it are deleted too, and it stops counting toward scores.</p>
+              </>
+            }
+            confirmLabel="Delete question"
+            pendingLabel="Deleting…"
+            trigger={
+              <Button type="button" variant="destructive">
+                Delete
+              </Button>
+            }
+            onConfirm={onDelete}
+          />
         )}
       </div>
     </div>

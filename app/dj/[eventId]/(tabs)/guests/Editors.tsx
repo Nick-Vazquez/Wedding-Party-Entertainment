@@ -80,12 +80,14 @@ export function TableEditorBody({
   seated,
   actions,
   onDirty,
+  onSaved,
   onDeleted,
 }: {
   table: Table
   seated: number
   actions: Pick<GuestsActions, 'renameTable' | 'uploadFloorplan' | 'deleteTable' | 'tableTriviaAnswers'>
   onDirty: () => void
+  onSaved: () => void
   onDeleted: () => void
 }) {
   // Keyed by table id at the call site, so this starts at null for each table.
@@ -106,7 +108,7 @@ export function TableEditorBody({
 
   return (
     <div className="flex flex-col gap-6">
-      <ActionForm action={actions.renameTable} successMessage="Table renamed." onChange={onDirty} className="flex flex-wrap items-end gap-2">
+      <ActionForm action={onSuccess(actions.renameTable, onSaved)} successMessage="Table renamed." onChange={onDirty} className="flex flex-wrap items-end gap-2">
         <input type="hidden" name="tableId" value={table.id} />
         <Label className="flex min-w-0 flex-1 basis-40 flex-col items-start gap-1">
           Label

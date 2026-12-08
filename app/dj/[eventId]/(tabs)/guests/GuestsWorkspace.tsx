@@ -55,13 +55,18 @@ export function GuestsWorkspace({
     [guests, activeFilter, tableLabels, query]
   )
 
+  // S7: unsaved edits are never lost silently. Switching rows remounts the editor body.
+  const confirmDiscard = () => !dirty || window.confirm('Discard unsaved changes?')
+
   // One row open at a time: opening a guest closes a table and vice versa.
   const openGuest = (id: string) => {
+    if (id !== guestParam && !confirmDiscard()) return
     setDirty(false)
     setTableParam(null)
     setGuestParam(id)
   }
   const openTable = (id: string) => {
+    if (id !== tableParam && !confirmDiscard()) return
     setDirty(false)
     setGuestParam(null)
     setTableParam(id)
@@ -112,6 +117,7 @@ export function GuestsWorkspace({
           seated={counts.get(shownTable.id) ?? 0}
           actions={actions}
           onDirty={() => setDirty(true)}
+          onSaved={() => setDirty(false)}
           onDeleted={close}
         />
       )}
