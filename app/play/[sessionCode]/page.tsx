@@ -1,3 +1,4 @@
+import { GuestPage } from '@/components/GuestPage'
 import { getEventByJoinCode } from '@/lib/db/eventsByJoinCode'
 import { DjFooter } from '@/components/DjFooter'
 import { getSessionForEvent } from '@/lib/db/sessions'
@@ -17,7 +18,7 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
   const event = await getEventByJoinCode(sessionCode)
 
   if (!event) {
-    return <main><p>Session not found. Check the code and try again.</p></main>
+    return <GuestPage><p>Session not found. Check the code and try again.</p></GuestPage>
   }
 
   const { phase, changesAt, now } = currentPhase(event)
@@ -36,9 +37,9 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
     return (
       <>
         {watcher}
-        <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+        <GuestPage>
           <p className="text-sm text-muted-foreground">Trivia isn&apos;t open yet.</p>
-        </main>
+        </GuestPage>
         <DjFooter footer={event.djFooter} />
       </>
     )
@@ -54,7 +55,7 @@ export default async function PlayPage({ params }: { params: Promise<{ sessionCo
     return (
       <>
         {watcher}
-        <main><p>This event hasn&apos;t started yet. Ask your DJ to open session control.</p></main>
+        <GuestPage><p>This event hasn&apos;t started yet. Ask your DJ to open session control.</p></GuestPage>
         <DjFooter footer={event.djFooter} />
       </>
     )

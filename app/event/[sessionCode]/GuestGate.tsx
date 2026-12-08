@@ -79,25 +79,43 @@ export default function GuestGate({ eventId, eventCode }: { eventId: string; eve
             <DialogTitle>Welcome!</DialogTitle>
             <DialogDescription>Enter your name to get started.</DialogDescription>
           </DialogHeader>
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Type your name" autoFocus />
-          {matches.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <p className="text-xs text-muted-foreground">Is this you?</p>
-              {matches.map((m) => (
-                <Button
-                  key={m.id}
-                  variant="ghost"
-                  onClick={() => linkMatch(m)}
-                  className="h-auto justify-start px-2 py-1 text-left"
-                >
-                  {m.name}
-                </Button>
-              ))}
-            </div>
-          )}
-          <Button onClick={continueAsTyped} disabled={!query.trim()} className="self-start">
-            Continue
-          </Button>
+          {/* A form so the keyboard's Go/Enter key continues. */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              continueAsTyped()
+            }}
+            className="flex flex-col gap-4"
+          >
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Type your name"
+              autoComplete="name"
+              enterKeyHint="go"
+              autoFocus
+              className="h-11"
+            />
+            {matches.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <p className="text-xs text-muted-foreground">Is this you?</p>
+                {matches.map((m) => (
+                  <Button
+                    key={m.id}
+                    type="button"
+                    variant="outline"
+                    onClick={() => linkMatch(m)}
+                    className="h-auto min-h-11 w-full justify-start px-3 py-2 text-left text-base whitespace-normal"
+                  >
+                    {m.name}
+                  </Button>
+                ))}
+              </div>
+            )}
+            <Button type="submit" size="lg" disabled={!query.trim()} className="h-11 w-full">
+              Continue
+            </Button>
+          </form>
         </DialogContent>
       </Dialog>
     </>

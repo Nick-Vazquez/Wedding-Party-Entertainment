@@ -76,7 +76,9 @@ test('a private recap shows the card only once the password passes', async ({ pa
   await dj.goto(`/dj/${eventId}/settings`)
   await dj.getByLabel('Keep recap private').check()
   await dj.getByRole('button', { name: 'Save recap setting' }).click()
-  await expect(dj).toHaveURL(/saved=recap/)
+  await expect(
+    dj.locator('form').filter({ has: dj.getByRole('button', { name: 'Save recap setting' }) }).getByText('Saved.', { exact: true })
+  ).toBeVisible()
   const path = new URL(await dj.getByTestId('recap-url').innerText()).pathname
   const password = await dj.getByTestId('recap-password').innerText()
   await dj.getByRole('button', { name: 'End event' }).click()

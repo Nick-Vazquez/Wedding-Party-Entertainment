@@ -135,7 +135,9 @@ test('a private recap shows a thank-you card and needs its URL and password', as
   await dj.goto(`/dj/${eventId}/settings`)
   await dj.getByLabel('Keep recap private').check()
   await dj.getByRole('button', { name: 'Save recap setting' }).click()
-  await expect(dj).toHaveURL(/saved=recap/)
+  await expect(
+    dj.locator('form').filter({ has: dj.getByRole('button', { name: 'Save recap setting' }) }).getByText('Saved.', { exact: true })
+  ).toBeVisible()
   const path = new URL(await dj.getByTestId('recap-url').innerText()).pathname
   const password = await dj.getByTestId('recap-password').innerText()
   expect(path).toMatch(/^\/recap\/[A-Za-z0-9_-]{22}$/)

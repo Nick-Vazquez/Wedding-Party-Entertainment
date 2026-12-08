@@ -1,5 +1,6 @@
 'use client'
 
+import { GuestPage } from '@/components/GuestPage'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/browserClient'
 import { TablePicker } from '@/components/TablePicker'
@@ -108,14 +109,14 @@ export default function PlayClient({
   // A valid manual pick needs no seat to proceed.
   if (!device || (!table && seatTableId === undefined))
     return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <p className="text-sm text-muted-foreground">Loading...</p>
-      </main>
+      </GuestPage>
     )
 
   if (!table || changing) {
     return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <h1 className="text-xl font-semibold">Pick your table</h1>
         {tables.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -129,15 +130,15 @@ export default function PlayClient({
             Cancel
           </Button>
         )}
-      </main>
+      </GuestPage>
     )
   }
 
   if (status === 'finished')
     return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <p className="text-sm text-muted-foreground">Trivia is over. Thanks for playing!</p>
-      </main>
+      </GuestPage>
     )
 
   const playingFor = (
@@ -159,12 +160,12 @@ export default function PlayClient({
 
   if (status === 'pending' || !currentQuestion)
     return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         {playingFor}
         <p className="text-sm text-muted-foreground">
           You&apos;re in! Hang tight — the DJ will start the first question soon.
         </p>
-      </main>
+      </GuestPage>
     )
 
   const revealedChoiceIndex = status === 'revealed' ? revealedAnswers[currentQuestion.id] : undefined
@@ -172,7 +173,7 @@ export default function PlayClient({
   const split = tableSplit(votes ?? [], table.id, currentQuestion.id, currentQuestion.choices.length)
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+    <GuestPage>
       {playingFor}
       <h1 className="text-xl font-semibold">{currentQuestion.text}</h1>
       <ChoiceButtons
@@ -207,6 +208,6 @@ export default function PlayClient({
         </p>
       )}
       {submitError && <p className="text-sm text-destructive">Couldn&apos;t submit, try again.</p>}
-    </main>
+    </GuestPage>
   )
 }

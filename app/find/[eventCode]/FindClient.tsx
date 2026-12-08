@@ -1,5 +1,6 @@
 'use client'
 
+import { GuestPage } from '@/components/GuestPage'
 import { useEffect, useRef, useState } from 'react'
 import { useDeviceState } from '@/components/useDeviceState'
 import { Input } from '@/components/ui/input'
@@ -72,14 +73,14 @@ export default function FindClient({ eventId, eventCode }: { eventId: string; ev
 
   if (!state || (guestId && !checked))
     return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <p className="text-sm text-muted-foreground">Loading...</p>
-      </main>
+      </GuestPage>
     )
 
   if (result) {
     return (
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <Card className="gap-3 p-4">
           <h1 className="text-xl font-semibold">{result.guestName}</h1>
           {result.tableLabel ? (
@@ -101,12 +102,12 @@ export default function FindClient({ eventId, eventCode }: { eventId: string; ev
         <Button variant="outline" onClick={searchAnotherName} className="self-start">
           Not you? Search another name
         </Button>
-      </main>
+      </GuestPage>
     )
   }
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+    <GuestPage>
       <h1 className="text-xl font-semibold">Find your table</h1>
       {checkError && <p className="text-sm text-destructive">Couldn&apos;t reach the server, try again.</p>}
       <Input
@@ -131,6 +132,6 @@ export default function FindClient({ eventId, eventCode }: { eventId: string; ev
       {!searchError && query.trim().length >= 2 && matches.length === 0 && (
         <p className="text-sm text-muted-foreground">No match, try again.</p>
       )}
-    </main>
+    </GuestPage>
   )
 }

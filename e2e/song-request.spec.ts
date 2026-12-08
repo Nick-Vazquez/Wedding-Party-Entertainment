@@ -139,7 +139,9 @@ test('linked, freeform and anonymous requests, a second voter, and the names tog
   await dj.page.goto(`/dj/${seededEvent.eventId}/settings`)
   await dj.page.getByLabel('Show requester names').check()
   await dj.page.getByRole('button', { name: 'Save names setting' }).click()
-  await expect(dj.page).toHaveURL(/saved=requesternames/)
+  await expect(
+    dj.page.locator('form').filter({ has: dj.page.getByRole('button', { name: 'Save names setting' }) }).getByText('Saved.', { exact: true })
+  ).toBeVisible()
   await expect(dj.page.getByLabel('Show requester names')).toBeChecked()
   for (const { page } of [anon, display]) {
     await expect(requestCard(page, freeTrack.title).getByText('requested by Dave')).toBeVisible()
