@@ -62,6 +62,21 @@ describe('exportToSpotify', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('reports a failure, not a reconnect, when the token lookup errors', async () => {
+    vi.mocked(getValidAccessToken).mockRejectedValue(new Error('db down'))
+    expect(await exportToSpotify(EVENT_ID)).toEqual({ status: 'failed' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when the caller does not own the event', async () => {
+    vi.mocked(requireDjOwnedEvent).mockRejectedValue(new Error('NEXT_REDIRECT'))
+    await expect(exportToSpotify(EVENT_ID)).rejects.toThrow('NEXT_REDIRECT')
+    expect(getGrantedScopes).not.toHaveBeenCalled()
+    expect(getValidAccessToken).not.toHaveBeenCalled()
+    expect(loadSongExportInput).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('names the playlist after the event and never sends do-not-play songs', async () => {
     fetchMock
       .mockResolvedValueOnce(Response.json({ id: 'p1', external_urls: { spotify: 'https://open.spotify.com/p1' } }))

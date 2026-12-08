@@ -24,14 +24,14 @@
 - Spotify scopes become `user-read-playback-state user-modify-playback-state playlist-modify-private`.
 - Playlist name: `<event name> — Run of show`, private, newly created on each export.
 - Playlist items go to `/v1/playlists/{id}/items`, never `/tracks`.
-- The reconnect copy is exactly "Reconnect Spotify to export playlists."
+- The reconnect copy is exactly "Reconnect Spotify to export playlists." A 403 has its own copy: "Spotify refused this account. It may need to be added to the app's allowed users. If it already is, reconnect Spotify and try again."
 
 ## Review Focus
 
 - **A title containing a comma, a quote and a newline** (from a couple's free-text song): the CSV must stay one row per song. Pinned in the `toCsv` tests.
 - **An event with no songs at all:** the CSV has just the header, and the print page says "No songs yet". The Spotify button is disabled with "Nothing to export". Pinned in the `buildSongExport` and e2e tests.
 - **More than 100 Spotify-matched songs:** Spotify's add-items endpoint takes at most 100 URIs per call, so add in batches. Pinned in the exporter test with 150 songs.
-- **The DJ's Spotify token expired mid-export:** the export uses the existing refresh path (`lib/db/djSpotifyTokens.ts`) before calling, and a 401 after refresh shows the reconnect copy. Pinned in the exporter test.
+- **The DJ's Spotify token expired mid-export:** the export uses the existing refresh path (`lib/db/djSpotifyTokens.ts`) before calling, and a 401 after refresh shows the reconnect copy. If the playlist already exists, the message also says an incomplete playlist may be in Spotify. Pinned in the exporter test.
 - **An event name with characters invalid in file names** (`/`, `:`, emoji): the `Content-Disposition` filename is sanitized ASCII with a `filename*` UTF-8 form. Pinned in the `csvFileName` tests.
 
 ---
@@ -119,15 +119,15 @@
 **Interfaces:**
 - Produces:
   - `interface PlaylistExporter { createPlaylist(name: string, songs: SongRef[]): Promise<PlaylistResult> }`
-  - `type PlaylistResult = { status: 'ok'; url: string; exported: number; skipped: SongRef[] } | { status: 'reconnect' } | { status: 'failed' }`
+  - `type PlaylistResult = { status: 'ok'; url: string; exported: number; skipped: SongRef[] } | { status: 'reconnect'; incomplete?: true } | { status: 'not_allowed'; incomplete?: true } | { status: 'failed' }`
   - `hasPlaylistScope(scopes: string[] | null): boolean`
-  - `spotifyPlaylistExporter(getAccessToken: () => Promise<string>, fetchImpl?: typeof fetch): PlaylistExporter`
+  - `spotifyPlaylistExporter(getAccessToken: () => Promise<string | null>, fetchImpl?: typeof fetch): PlaylistExporter`
 
 - [ ] **Step 1: Write failing tests** with a fetch stub.
   - It creates the playlist with `POST /v1/me/playlists` and `{ name, public: false }`.
   - It adds 150 songs in two calls (100 and 50) to `POST /v1/playlists/{id}/items` with `{ uris }`.
   - Songs without `provider === 'spotify'` and a `providerTrackId` come back in `skipped`.
-  - A 403 or 401 gives `{ status: 'reconnect' }`, and a 500 gives `{ status: 'failed' }`.
+  - A 401 gives `{ status: 'reconnect' }`, a 403 gives `{ status: 'not_allowed' }`, and a 500 gives `{ status: 'failed' }`. A null token gives `reconnect`; a token getter that throws gives `failed`.
   - `hasPlaylistScope(null)` is false; `hasPlaylistScope(['playlist-modify-private'])` is true.
   - The updated oauth test asserts the new scope string.
 - [ ] **Step 2:** `npx vitest run lib/spotify`. Expected: FAIL.

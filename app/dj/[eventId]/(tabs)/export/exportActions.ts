@@ -15,10 +15,6 @@ export async function exportToSpotify(eventId: string): Promise<PlaylistResult> 
   if (!hasPlaylistScope(await getGrantedScopes(userId))) return { status: 'reconnect' }
 
   const rows = buildSongExport(await loadSongExportInput(supabase, eventId))
-  const exporter = spotifyPlaylistExporter(async () => {
-    const token = await getValidAccessToken(userId)
-    if (!token) throw new Error('No Spotify access token')
-    return token
-  })
+  const exporter = spotifyPlaylistExporter(() => getValidAccessToken(userId))
   return exporter.createPlaylist(`${event.name} — Run of show`, playlistSongs(rows))
 }

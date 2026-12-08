@@ -8,6 +8,7 @@ import { exportToSpotify } from './exportActions'
 export type SpotifyExportState = 'empty' | 'connect' | 'reconnect' | 'ready'
 
 const RECONNECT = 'Reconnect Spotify to export playlists.'
+const INCOMPLETE = 'An incomplete playlist may have been left in Spotify, so check there before trying again.'
 
 function ConnectLink({ label }: { label: string }) {
   const className = buttonVariants({ variant: 'outline', className: 'h-auto min-h-8 self-start whitespace-normal' })
@@ -19,13 +20,30 @@ function ConnectLink({ label }: { label: string }) {
   )
 }
 
-function Result({ result }: { result: PlaylistResult }) {
-  if (result.status === 'reconnect') return <ConnectLink label={RECONNECT} />
+export function Result({ result }: { result: PlaylistResult }) {
+  if (result.status === 'reconnect' || result.status === 'not_allowed') {
+    const refused = result.status === 'not_allowed'
+    return (
+      <div className="flex flex-col gap-2">
+        {refused && (
+          <p role="alert" className="text-sm text-destructive">
+            Spotify refused this account. It may need to be added to the app&apos;s allowed users. If it already is,
+            reconnect Spotify and try again.
+          </p>
+        )}
+        {result.incomplete && (
+          <p role="alert" className="text-sm text-destructive">
+            {INCOMPLETE}
+          </p>
+        )}
+        <ConnectLink label={refused ? 'Reconnect Spotify' : RECONNECT} />
+      </div>
+    )
+  }
   if (result.status === 'failed') {
     return (
       <p role="alert" className="text-sm text-destructive">
-        Couldn&apos;t create the playlist. An incomplete playlist may have been left in Spotify, so check there before
-        trying again.
+        Couldn&apos;t create the playlist. {INCOMPLETE}
       </p>
     )
   }
@@ -34,9 +52,11 @@ function Result({ result }: { result: PlaylistResult }) {
       {result.url ? (
         <p>
           Playlist created with {result.exported} {result.exported === 1 ? 'song' : 'songs'}.{' '}
-          <a href={result.url} target="_blank" rel="noreferrer" className="underline">
-            Open playlist
-          </a>
+          {result.url.startsWith('https://') && (
+            <a href={result.url} target="_blank" rel="noreferrer" className="underline">
+              Open playlist
+            </a>
+          )}
         </p>
       ) : (
         <p>Nothing could be exported: no song is linked to a Spotify track.</p>
