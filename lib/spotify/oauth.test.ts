@@ -18,6 +18,17 @@ describe('buildAuthorizeUrl', () => {
   })
 })
 
+describe('refreshAccessToken rotation', () => {
+  it('returns a rotated refresh token', async () => {
+    await expect(refreshAccessToken('x', respond(tokenBody))).resolves.toMatchObject({ refreshToken: 'r' })
+  })
+
+  it('returns a null refresh token when the response omits it', async () => {
+    const body = { access_token: 'a', expires_in: 3600 }
+    await expect(refreshAccessToken('x', respond(body))).resolves.toMatchObject({ refreshToken: null })
+  })
+})
+
 describe.each([
   ['exchangeCodeForTokens', exchangeCodeForTokens],
   ['refreshAccessToken', refreshAccessToken],

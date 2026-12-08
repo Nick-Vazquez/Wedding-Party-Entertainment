@@ -34,15 +34,18 @@ export async function getValidAccessToken(djUserId: string): Promise<string | nu
 
   try {
     const refreshed = await refreshAccessToken(data.refresh_token)
-    await supabase
+    const { error: saveError } = await supabase
       .from('dj_spotify_tokens')
       .update({
         access_token: refreshed.accessToken,
         expires_at: refreshed.expiresAt,
-        // Spotify may omit scope on refresh: keep what is stored.
+        // Spotify may omit these on refresh: keep what is stored.
+        ...(refreshed.refreshToken ? { refresh_token: refreshed.refreshToken } : {}),
         ...(refreshed.scope ? { scope: refreshed.scope } : {}),
       })
       .eq('dj_user_id', djUserId)
+    // The error itself is not logged: it can echo row values, which are tokens.
+    if (saveError) console.error('Failed to save refreshed Spotify tokens')
     return refreshed.accessToken
   } catch {
     return null
