@@ -4,7 +4,7 @@ The interaction rules for the app. Each standard links to the doc where it was d
 
 ---
 
-## S1. Inline clear on freeform inputs — Proposed
+## S1. Inline clear on freeform inputs — Adopted 2026-12-07
 
 **Source:** [01-song-entry](01-song-entry.md)
 
@@ -29,7 +29,7 @@ The interaction rules for the app. Each standard links to the doc where it was d
 
 ---
 
-## S2. Reversible step for fallback entry — Proposed
+## S2. Reversible step for fallback entry — Adopted 2026-12-07
 
 **Source:** [01-song-entry](01-song-entry.md)
 
@@ -39,6 +39,7 @@ The interaction rules for the app. Each standard links to the doc where it was d
   - Back discards only the fallback fields, never the primary input.
   - The forward control appears only once the primary input has a value.
 - **Commit:** a separate, labelled control (`Add`). Arrows never commit.
+  - The commit control stays disabled until every required fallback field has a value. While it's disabled, a visible hint under the fields says what's missing (for songs: "Add the artist to save a song that isn't in the catalog").
 - **Keyboard:** Enter advances and Escape goes back. Set `enterKeyHint="next"` on fields that advance and `"done"` on the field that commits.
 - **Focus:** moves into the first fallback field on open and back to the primary input on close.
 

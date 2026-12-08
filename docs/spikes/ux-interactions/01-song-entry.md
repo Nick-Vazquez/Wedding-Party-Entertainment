@@ -1,7 +1,7 @@
 # 01 — Song entry: manual entry as a reversible next step
 
 **Raised:** 2026-12-07, manual testing (Must play / Do not play lists)
-**Status:** Direction decided, details open
+**Status:** Decided 2026-12-07
 **Standards recorded:** S1 (inline clear), S2 (reversible step for fallback entry)
 
 ## Gripe
@@ -106,7 +106,15 @@ The arrow redesign removes the earlier collision between the artist field's inli
 - The arrow toggle and `Add`: at least 44px tall.
 - The global `h-8` input height is tracked in `docs/ui-ux-mobile-review.md`.
 
-## Open questions
+## Decisions
+
+Recorded 2026-12-07. See the [implementation log](implementation-log.md), D-1.
+
+- **D3 → C (user):** the artist stays required. `songRefSchema` and `sameSong` are unchanged. The manual field is labelled **Artist** (not "optional"), and `Add` stays disabled with the hint "Add the artist to save a song that isn't in the catalog" until it has a value. The "Artist (optional)" label in the target sketch above is superseded.
+- **D1:** labelled arrows, `Manual →` and `← Search`, in one slot. Not icon-only.
+- **D4:** yes. A typed artist refines the catalog search: the debounced query becomes `"{title} {artist}"`.
+
+## Open questions (resolved, see Decisions)
 
 1. **D3:** is the artist optional with title-only matching (B), or does it stay required (C)?
 2. **D1:** keep a text label on the arrow, or go icon-only?

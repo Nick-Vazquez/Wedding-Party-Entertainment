@@ -79,3 +79,30 @@ The edge cues are a CSS `mask-image` gradient on the scroll container, not a col
 
 - `QuestionForm`'s **Delete** button deletes the open question with no confirmation, which breaks S14. It doesn't import `alert-dialog`, so the migration didn't touch it.
 - The ESLint rule covers `app/**` only. Shared components in `components/*` can still import the raw primitives.
+
+### D-15. `FallbackStep` is a hook plus a toggle, not a wrapper component
+
+A component taking primary, fallback and commit slots would need render props for each field (ref, key handlers, `enterKeyHint`) and still leave layout to the caller. Instead:
+- `useFallbackStep({ emptyFallback, required?, onCommit })` owns the state, keyboard and focus rules. It returns the state (`mode`, `primary`, `fallback`, `canCommit`, `missing`), actions (`setPrimary`, `setFallback`, `open`, `back`, `reset`, `commit`) and prop bundles: `primaryProps`, `fallbackFieldProps(key)`, `toggleProps`, `commitProps`. The caller spreads them onto its own inputs and `Add` button.
+- `FallbackStepToggle` is the one-slot `Manual →` / `← Search` button (labels are props).
+- The pure machine is `fallbackStepReducer.ts`, not `fallbackStep.ts`: next to `FallbackStep.tsx` the two names differ only in case, which breaks on macOS's case-insensitive filesystem (`tsc` TS1149).
+- `missing` lists the required fallback fields that are still blank, so the caller can show the reason a disabled commit needs (S2).
+
+### D-16. Keyboard and focus details in `useFallbackStep`
+
+- Escape goes back from the primary input as well as the fallback fields, while in `manual`. It calls `preventDefault()` and `stopPropagation()` (D-8).
+- Enter in a fallback field never submits an enclosing form (the planning questionnaire is a form). Enter during IME composition is ignored.
+- The toggle and `Add` prevent default on `pointerdown`, so tapping them doesn't blur the field and close the phone keyboard.
+- After a commit, focus returns to the primary input only if focus was already in the step. Tapping a result doesn't reopen the keyboard, which matters for single-song inputs (`MomentSongInput`).
+- Clearing the title while in `manual` stays in `manual`. `Add` disables because the title is required.
+
+### D-17. Toggle and `Add` follow D-6's heights
+
+Both are `h-11` (44px) below `lg` and `h-8` from `lg` up, so they line up with `ClearableInput`. Result rows are `min-h-11` at every width.
+
+### D-18. Small calls in the S1 rollout and the duplicate fix
+
+- `SongListInput` shows "Already on this list", the exact wording `SongsSection` uses on a 409. The message clears on the next successful pick or a removal.
+- Clearing the guest request search also clears the "Couldn't search" error, not just the results.
+- `SongPicker` still shows the previous results while a new query is debouncing, as before. The query now includes the artist (D4) through `components/songSearchQuery.ts`.
+- **Flag (D-3):** the focus moves (Enter in the title focuses the artist, `← Search` focuses the title) are covered only by the e2e specs (`planning-songs`, `questionnaire`), not component tests.
