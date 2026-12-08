@@ -38,7 +38,12 @@ The event's songs already live in the run of show (B1) and the song lists (found
 3. Approved pre-event guest requests (`song_requests` with `pre_event = true` and status `accepted` or `played`), most-voted first.
 4. Do-not-play, as its own section. It goes in the CSV and the printable list, never in a playlist.
 
-Exact duplicates are removed across the playable sections, keeping the first (highest) section. "Exact" means the same ISRC, the same provider track ID, or identical title and artist ignoring case and spacing. The export does not use `sameSong`: it deliberately treats remixes, live and acoustic versions as one song for do-not-play, and using it here would silently drop versions the DJ listed (an anti-goal).
+Exact duplicates are removed across the playable sections, keeping the first (highest) section, and within do-not-play on its own. Two songs are exact duplicates if they have the same ISRC (any case), the same provider and track ID, or (see rule 4) identical title and artist ignoring case and spacing. The export does not use `sameSong`: it deliberately treats remixes, live and acoustic versions as one song for do-not-play, and using it here would silently drop versions the DJ listed (an anti-goal).
+
+1. Every run-of-show moment with a song gets its own row, even if the song repeats. Those songs still remove later must-play and request duplicates. The playlist holds each song once.
+2. When a duplicate is dropped, the kept song fills in a missing ISRC, provider and track ID (as a pair) and album art from it. The playlist de-duplication does the same.
+3. If the kept row has no note, it takes the dropped duplicate's note. Moments never copy notes from each other.
+4. Title and artist matching applies only when at least one of the two songs has neither an ISRC nor a provider track ID. Two songs that both have identifiers match only by ISRC or provider and track ID, so a clean and an explicit version are both kept.
 
 A pure function in `lib/domain/songExport.ts` assembles this list. Vitest-covered.
 
