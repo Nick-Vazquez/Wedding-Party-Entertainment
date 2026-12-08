@@ -2,6 +2,7 @@
 
 **Raised:** 2026-12-07, manual testing (DJ Guests tab)
 **Status:** Decided 2026-12-07. The mobile table filter is a follow-up.
+**Implemented:** 2026-12-08, Wave 1B (implementation log D-14, D-19 to D-27). Deferred: the mobile table filter (decision 6). Added beyond the doc: an "Unassigned" filter entry (D-21), and the delete dialog also names the trivia answers that cascade with the table (D-20).
 **Standards recorded:** S3 (bounded scrolling list), S4 (rows are read-only until edited), S5 (responsive editor surface), S1 applied (search clear)
 
 ## Decisions (2026-12-07)

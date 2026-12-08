@@ -113,3 +113,69 @@ Both are `h-11` (44px) below `lg` and `h-8` from `lg` up, so they line up with `
 - Clearing the guest request search also clears the "Couldn't search" error, not just the results.
 - `SongPicker` still shows the previous results while a new query is debouncing, as before. The query now includes the artist (D4) through `components/songSearchQuery.ts`.
 - **Flag (D-3):** the focus moves (Enter in the title focuses the artist, `← Search` focuses the title) are covered only by the e2e specs (`planning-songs`, `questionnaire`), not component tests.
+
+### D-19. Table rename and delete need no migration
+
+Checked before writing one:
+- RLS: `"dj manages own tables"` (0001) is `for all` with a `using` clause, so it already covers `update` and `delete`, and doubles as the `with check` (a DJ can't move a table into another DJ's event). `authenticated` has `update, delete` on `tables` (0034).
+- `guests.table_id` is already `on delete set null` (0007), so deleting a table unassigns its guests in the same statement. No explicit update is needed.
+- Foreign key actions run without RLS, so the cascade and set-null work for the DJ's session.
+- `renameTable` and `deleteTable` also filter on `event_id` as a guard; RLS stays the real check.
+- **Numbering note:** the shared local database already has `0056_spotify_token_scope` and `0057_song_request_insert_pending` applied from another branch. The next migration on this branch should be numbered `0058` or later to avoid a version clash.
+
+### D-20. What deleting a table removes, and how the dialog says so
+
+| References `tables` | On delete | Effect |
+|---|---|---|
+| `guests.table_id` | set null | Seated guests become unassigned. |
+| `answer_votes.table_id` (0028) | cascade | The table's trivia answers are deleted, in every session. It drops out of scores, the leaderboard and the recap. |
+| `request_votes.table_id` | none | The column was dropped in 0020. |
+| Guest devices' manual table pick | none | Stored on the device; `effectiveTable` ignores unknown ids. |
+
+The S14 dialog states both: "8 guests will be unassigned." (or "No guests are seated here.") and, when there are any, "N trivia answers given at this table will be deleted too, and it drops out of scores and the recap." The trivia count is an exact head count (`countVotesForTable`), read by a server action when the table editor opens rather than on every page load. While it loads, the dialog says it's checking. If the read fails, it says answers would be deleted without a number.
+
+### D-21. Search and table filter are client state, not URL
+
+S7 allows either. They stay in React state:
+- A `replace` per keystroke would be noise in the URL, and nobody shares "my search".
+- The state survives `refresh()` after a save, because the client component stays mounted.
+- The open row stays in the URL (`?guest=` / `?table=`, D-14).
+
+The phone tier ignores a table filter picked at a wider tier (decision 6: no phone filter yet), so rotating a tablet never hides guests behind a control that isn't shown. A filter on a deleted table falls back to "All guests".
+
+**Deviation:** the rail and the desktop select have an **Unassigned** entry next to "All guests". The heading already counts unassigned guests, and this makes that count actionable. Drop it if unwanted.
+
+### D-22. Seating switch saves on flip, with its own action
+
+- `setSeatingPublishedAction` on the Guests page patches only `seatingPublished`. `setGuestPagesAction` on Settings no longer sends it. `updateEventBranding` merges a partial patch, so neither save resets the other. The pre-event e2e checks this.
+- It's a switch (`role="switch"` on a native checkbox, drawn with CSS), and it submits on change, with no Save button. There's no Switch primitive in `components/ui`. If one is added, swap it in.
+- The Settings "Guest pages" card links to Guests ("Publish seating from Guests"), so the move is discoverable.
+
+### D-23. Editor behaviour on the Guests pane
+
+- One `RowEditor` serves both kinds. Opening a guest clears `?table=` and vice versa. Both writes read the live URL (D-14), so they don't clobber each other.
+- The guest editor closes on a successful Save or Remove. The table editor stays open after a rename or floorplan upload, because there's more to do in it. It closes after a delete.
+- The last opened row's content is kept while the sheet or panel animates closed, so it doesn't blank mid-animation.
+- `dirty` is set by any change in the editor's forms (S7 `beforeunload`). It's reset whenever another row opens or the editor closes.
+- The Remove dialog keeps its existing consequence text.
+- Delete titles use `tableDisplayName`: a bare-number label reads "Delete Table 4?", and others stand alone ("Delete Head table?").
+
+### D-24. Guests layout inside the current `max-w-5xl` shell
+
+- Below `xl` the layout is stacked, as on phone. At `xl` it's a CSS grid: `[280px rail | RowEditorLayout(list, 380px editor)]`. The server renders the phone tree (S8). The rail vs. card swap and the desktop select switch on `useTier()` after mount.
+- Inside today's 1024px shell, a docked editor leaves the guest list about 290px wide at `xl`. That's usable but tight. Wave 1C's wider shell fixes it. Container queries were considered, but the S10 tiers are viewport-based and `RowEditor` already follows `useTier()`, so the layout follows the same tiers.
+- Lists: the guest list uses `BoundedList` at `60dvh`. The tables list uses `40dvh` in the card and `50dvh` in the rail, so a 25-table wedding doesn't push the guest list off screen.
+
+### D-25. e2e can run against a server on a port other than 3000
+
+GoTrue only redirects to allow-listed URLs (`config.jsonc`: port 3000), so the magic link landed on `:3000` when the suite ran against `next start -p 3107`. When `PLAYWRIGHT_BASE_URL` is set, `waitForMagicLink` follows the verify link itself and returns `{base}/auth/callback?code=…`. The browser still holds the PKCE verifier cookie. Without the env var, nothing changes.
+
+### D-26. Trivia's no-tables empty state is new
+
+There was no empty state to relink: the Trivia tab never checked for tables. It now shows "Trivia is scored per table, and this event has no tables yet." with a link, "Add tables in Guests", to `/dj/{eventId}/guests`.
+
+### D-27. Flags from Wave 1B
+
+- **D-3 still applies:** the search filter, counts and copy are unit-tested (`lib/domain/guestList.test.ts`). Rendering, the tier switch and the editor wiring are covered only by `e2e/dj-guests.spec.ts` (wide, desktop and phone viewports).
+- The mobile table filter is still a follow-up (decision 6).
+- The table rows' floorplan thumbnail is decorative (`alt=""`); the editor's full image carries the alt text.
