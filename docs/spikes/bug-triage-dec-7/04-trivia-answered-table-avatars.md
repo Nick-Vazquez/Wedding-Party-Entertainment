@@ -1,7 +1,7 @@
 # 04 — Trivia tally: show answered tables as avatars with correct/incorrect status
 
 **Reported:** 2026-12-07, manual testing
-**Status:** Diagnosed, not fixed. This is an enhancement, not a defect.
+**Status:** Fixed 2026-12-08 (Wave 2B, [ux-interactions doc 04](../ux-interactions/04-trivia-host-controls.md), implementation log D-46 to D-51). This was an enhancement, not a defect.
 
 ## Current behavior
 

@@ -305,3 +305,37 @@ The brief listed Dismiss as an existing action; only Apply existed. `POST /api/d
 - **D-3 still applies:** `SubTabs`, `TargetHighlight` and the `aside` slot have no component tests. They're covered by `e2e/planning-workspace.spec.ts` (wide and phone).
 - At wide, an open editor hides the rail, so the only sign of pending changes is the sub-tab and section dots until it closes. That's decision 5 as written.
 - At desktop the review panel and a row editor's panel are both right-edge overlays. Opening Review while an editor is open stacks them, with the review on top. Closing either works, but S5's "one right-edge surface" isn't enforced across the two.
+
+### D-46. Trivia transitions are pure, and the server picks the step (Wave 2B)
+
+`advanceSession` is gone. `lib/domain/session.ts` has `primaryAction` / `primaryStep` (D1 table, `finished` sticky per I1), `goTo` (D2 landing rule: a revealed question lands `revealed`, otherwise `running`; allowed from any state, including `finished`), `previousTargetId` (from `finished`, the last question) and `skipTargetId`, plus `primaryLabel` and `questionListStatuses`. Previous and Skip are expressed as a goto, so there are two write routes:
+- `POST /api/sessions/[id]/advance` takes no body. It reads the session and its event's questions (with `revealed_at`) and applies `primaryStep`: start, reveal (also sets `questions.revealed_at`), next or finish. The event comes from the session row, not the client (the old route trusted `eventId` from the body).
+- `POST /api/sessions/[id]/goto { questionId }` resolves the question against the session's own event (I5); anything else is a 400.
+- Both update with a guard on the state they read (`status` and `current_question_id`). A zero-row update, from RLS or because a double tap or second tab moved the session first, is a 409. Missing session 404, bad input 400. Both return the new `{ status, currentQuestionId }`, which the page applies straight away, so a quick second tap doesn't hit the guard before the realtime update lands.
+- `POST /reveal` stays for the e2e helpers (recap, your-night) and now shares `markRevealed`.
+
+### D-47. 0058: votes on a revealed question are refused (D3)
+
+`cast_answer_vote` is copied from 0047 (its latest definition) with one added condition, `questions.revealed_at is null`. `create or replace` keeps the 0028 grants. Locally, `supabase migration up` refused because the shared DB has another branch's 0056–0057 in its history, so the SQL was applied with `docker exec … psql` against the local container. That means 0058 isn't recorded in `supabase_migrations.schema_migrations` there. The recap e2e voted on a revealed question after setting the session back to `running`; it now clears `revealed_at` first, because that vote is the point of D3.
+
+### D-48. Host controls layout
+
+- Header "Question N of M" (or "Trivia" before the start and once finished) with a status text and a non-colour cue: Not started, Live (dot), Answer revealed (check), Finished.
+- The primary is `fixed` to the bottom on phone (48px, `env(safe-area-inset-bottom)` padding, page padding underneath so nothing hides behind it) and static from `lg`. While a request is in flight every control is disabled and the primary shows the participle.
+- The question list follows S11 with existing blocks, no new wrapper: the `RowEditorLayout` `aside` rail at wide, and a standalone `RowEditor` (sheet on phone, overlay panel at desktop) opened by **Questions**, which is hidden at wide where the rail is always there. Picking a row closes the sheet once the move succeeds.
+- Skip is disabled on the last question (there's nothing to skip to; finishing is the primary's job). Previous is disabled on the first question and before the start.
+
+### D-49. Answered-table tally and avatar text
+
+`answeredTally(tables, answers, questionId, correctChoiceIndex | null)` in `lib/domain/answeredTally.ts` feeds both the DJ page and the display snapshot. The snapshot passes the answer key only when `status = 'revealed'` (unit test with mocked data modules asserts no correctness while running). D4's avatar rule gets two refinements so numbered tables stay distinct: a leading "Table" word is dropped ("Table 12" → "12"), and a numeric word keeps all its digits ("Head 12" → "H12") instead of just its first character. The accessible name reads "Table 3, correct" / "…, incorrect" / "…, answered"; a bare-number label gets a "Table" prefix there.
+
+### D-50. `--success` token
+
+Added `--success` / `--success-foreground` beside `--destructive` and mapped to `bg-success` etc. There's no `.dark` theme in `globals.css` yet (the custom variant only keeps shadcn's `dark:` classes inert), so there's no dark value to add; add one when a dark theme lands.
+
+### D-51. Flags from Wave 2B
+
+- **Display after going back:** landing on an already revealed question keeps its original `revealed_at`, so the display's 10-second "show the answer, then standings" window has long passed and the projector goes straight to standings. Showing the question again would need a session-level "entered at" timestamp, not a rewrite of `revealed_at`.
+- The primary reveal is two writes (session, then question). If the second fails the session says `revealed` without `revealed_at`; the error surfaces and pressing Reveal again isn't possible (the primary now says Next). This is the pre-existing shape; an RPC would make it atomic.
+- D-3 still applies: `SessionControl` and `AnswerTally` have no component tests; the e2e suite covers them.
+
