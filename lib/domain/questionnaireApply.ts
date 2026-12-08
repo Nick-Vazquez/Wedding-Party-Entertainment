@@ -137,6 +137,17 @@ export function planApply(change: Change, question: Question, ctx: ApplyContext)
   }
 }
 
+// The DJ has handled these questions (applied or dismissed): their current answer becomes
+// the reviewed one, so they drop out of the diff. A cleared answer is removed.
+export function recordSeen(applied: Answers, current: Answers, ids: string[]): Answers {
+  const next: Answers = { ...applied }
+  for (const id of ids) {
+    if (Object.hasOwn(current, id)) next[id] = current[id]
+    else delete next[id]
+  }
+  return next
+}
+
 const LIST_LABEL: Record<SongListKey, string> = { must_play: 'Must play', do_not_play: 'Do not play' }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 

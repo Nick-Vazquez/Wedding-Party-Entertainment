@@ -3,7 +3,7 @@ import type { Question } from './questionnaire'
 import type { RunOfShowItem } from './runOfShow'
 import type { EventSong } from './songLists'
 import type { SongRef } from './songRef'
-import { describeAction, diffAnswers, planApply, type Change } from './questionnaireApply'
+import { describeAction, diffAnswers, planApply, recordSeen, type Change } from './questionnaireApply'
 
 const base = { help: '', required: false }
 const song = (title: string): SongRef => ({
@@ -170,5 +170,14 @@ describe('describeAction', () => {
     expect(describeAction({ kind: 'remove_client_songs', list: 'do_not_play', songIds: ['x'] }, ctx)).toBe('Removes 1 song from Do not play')
     expect(describeAction({ kind: 'mark_seen' }, ctx)).toBe('Marked as seen')
     expect(describeAction({ kind: 'unplaceable', reason: 'why' }, ctx)).toBe('why')
+  })
+})
+
+describe('recordSeen', () => {
+  it('copies the current answer for the handled ids only, and drops cleared ones', () => {
+    const applied = { a: 'old', b: 'keep', c: 'gone' }
+    const current = { a: 'new', b: 'changed', d: 'added' }
+    expect(recordSeen(applied, current, ['a', 'c', 'd'])).toEqual({ a: 'new', b: 'keep', d: 'added' })
+    expect(applied).toEqual({ a: 'old', b: 'keep', c: 'gone' })
   })
 })
