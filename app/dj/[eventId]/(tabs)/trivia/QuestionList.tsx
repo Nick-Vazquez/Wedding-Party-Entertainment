@@ -19,16 +19,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Button } from '@/components/ui/button'
-import {
-  AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogPortal,
-  AlertDialogBackdrop,
-  AlertDialogPopup,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogClose,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDestructive } from '@/components/patterns/ConfirmDestructive'
 import { cn } from '@/lib/utils'
 
 export type QuestionSummary = {
@@ -90,32 +81,23 @@ function QuestionRow({
       >
         {question.text || 'Untitled question'}
       </button>
-      <AlertDialog>
-        <AlertDialogTrigger
-          render={
-            <Button type="button" variant="destructive" size="icon-sm" aria-label="Delete question">
-              ✕
-            </Button>
-          }
-        />
-        <AlertDialogPortal>
-          <AlertDialogBackdrop />
-          <AlertDialogPopup>
-            <AlertDialogTitle>Delete question?</AlertDialogTitle>
-            <AlertDialogDescription>{question.text || 'Untitled question'}</AlertDialogDescription>
-            <div className="mt-4 flex justify-end gap-2">
-              <AlertDialogClose render={<Button type="button" variant="outline">Cancel</Button>} />
-              <AlertDialogClose
-                render={
-                  <Button type="button" variant="destructive" onClick={onDelete}>
-                    Delete
-                  </Button>
-                }
-              />
-            </div>
-          </AlertDialogPopup>
-        </AlertDialogPortal>
-      </AlertDialog>
+      <ConfirmDestructive
+        title="Delete question?"
+        consequence={
+          <>
+            <p className="font-medium text-foreground">{question.text || 'Untitled question'}</p>
+            <p className="mt-1">Any answers tables gave to it are deleted too, and it stops counting toward scores.</p>
+          </>
+        }
+        confirmLabel="Delete question"
+        pendingLabel="Deleting…"
+        trigger={
+          <Button type="button" variant="destructive" size="icon-sm" aria-label="Delete question">
+            ✕
+          </Button>
+        }
+        onConfirm={onDelete}
+      />
     </div>
   )
 }

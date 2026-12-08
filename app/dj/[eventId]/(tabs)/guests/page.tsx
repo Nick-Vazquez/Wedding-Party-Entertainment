@@ -5,16 +5,7 @@ import { refresh } from 'next/cache'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import {
-  AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogPortal,
-  AlertDialogBackdrop,
-  AlertDialogPopup,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogClose,
-} from '@/components/ui/alert-dialog'
+import { ConfirmDestructive } from '@/components/patterns/ConfirmDestructive'
 import { ActionForm, SubmitButton, type ActionResult } from '@/components/ActionForm'
 
 export const instant = false
@@ -46,6 +37,7 @@ export default async function GuestsPage({ params }: { params: Promise<{ eventId
 
   const tables = await listTablesForEvent(eventId)
   const guests = await listGuestsForEvent(eventId)
+  const tableLabels = new Map(tables.map((t) => [t.id, t.label]))
 
   async function addGuestAction(formData: FormData): Promise<ActionResult> {
     'use server'
@@ -86,23 +78,22 @@ export default async function GuestsPage({ params }: { params: Promise<{ eventId
                   <TableSelect tables={tables} defaultValue={g.tableId ?? ''} />
                   <SubmitButton>Save</SubmitButton>
                 </ActionForm>
-                <AlertDialog>
-                  <AlertDialogTrigger render={<Button type="button" variant="outline">Remove</Button>} />
-                  <AlertDialogPortal>
-                    <AlertDialogBackdrop />
-                    <AlertDialogPopup>
-                      <AlertDialogTitle>Remove {g.name}?</AlertDialogTitle>
-                      <AlertDialogDescription>They won&apos;t show up in the table finder or name search anymore.</AlertDialogDescription>
-                      <ActionForm action={deleteGuestAction} className="mt-4 flex justify-end gap-2">
-                        <input type="hidden" name="guestId" value={g.id} />
-                        <AlertDialogClose render={<Button type="button" variant="outline">Cancel</Button>} />
-                        <SubmitButton variant="destructive" pendingText="Removing…">
-                          Remove
-                        </SubmitButton>
-                      </ActionForm>
-                    </AlertDialogPopup>
-                  </AlertDialogPortal>
-                </AlertDialog>
+                <ConfirmDestructive
+                  title={`Remove ${g.name}?`}
+                  consequence={
+                    <>
+                      {g.tableId && tableLabels.has(g.tableId)
+                        ? `They'll come off ${tableLabels.get(g.tableId)} and `
+                        : "They aren't seated at a table. They'll "}
+                      no longer show up in the table finder or name search. Song requests they made are kept.
+                    </>
+                  }
+                  confirmLabel="Remove guest"
+                  pendingLabel="Removing…"
+                  trigger={<Button type="button" variant="outline">Remove</Button>}
+                  formAction={deleteGuestAction}
+                  fields={{ guestId: g.id }}
+                />
               </li>
             ))}
           </ul>
