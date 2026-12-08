@@ -219,3 +219,28 @@ test('voting twice from the same device only counts once', async ({ page, seeded
   await page.goto(`/requests/${seededEvent.joinCode}`)
   await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
 })
+
+// Approved pre-event requests are exported to the DJ's playlist, so the public
+// REST endpoint must not let a caller approve their own.
+test('the anon key can only insert pending requests', async ({ request, seededEvent }) => {
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  const insert = (status: string) =>
+    request.post(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/song_requests`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      data: {
+        event_id: seededEvent.eventId,
+        spotify_track_id: uniqueTrack(status).providerTrackId,
+        title: `${status} song`,
+        artist: 'Test Artist',
+        status,
+        pre_event: true,
+      },
+    })
+
+  for (const status of ['accepted', 'played', 'rejected']) {
+    const response = await insert(status)
+    expect(response.status(), status).toBe(401)
+    expect((await response.json()).code, status).toBe('42501')
+  }
+  expect((await insert('pending')).status()).toBe(201)
+})
