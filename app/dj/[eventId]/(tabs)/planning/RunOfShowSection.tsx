@@ -252,21 +252,14 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     // Local state is built from the latest local values; the request carries only the edited top-level key
     // (couple is sent whole, from the latest local couple), so other fields can't be clobbered.
     const cur = planningRef.current
+    const { couplePeople, introduction, ...fields } = edit
+    const coupleEdited = couplePeople !== undefined || introduction !== undefined
     const couple = {
-      people: edit.couplePeople ?? cur.couple.people,
-      introduction: edit.introduction ?? cur.couple.introduction,
+      people: couplePeople ?? cur.couple.people,
+      introduction: introduction ?? cur.couple.introduction,
     }
-    const next: Planning = {
-      venueAndContacts: edit.venueAndContacts ?? cur.venueAndContacts,
-      hardStop: edit.hardStop !== undefined ? edit.hardStop : cur.hardStop,
-      couple,
-    }
-    const patch: Partial<Planning> =
-      edit.venueAndContacts !== undefined
-        ? { venueAndContacts: edit.venueAndContacts }
-        : edit.hardStop !== undefined
-          ? { hardStop: edit.hardStop }
-          : { couple }
+    const next: Planning = { ...cur, ...fields, couple }
+    const patch: Partial<Planning> = coupleEdited ? { couple } : fields
     planningRef.current = next
     setPlanning(next)
     return enqueue('planning', async () => {

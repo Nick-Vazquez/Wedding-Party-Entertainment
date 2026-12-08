@@ -34,7 +34,12 @@ const planning: Planning = {
     ],
     introduction: 'Intro',
   },
-  venueAndContacts: 'Venue',
+  venueName: 'The Barn',
+  venueAddress: ' 1 Farm Rd ',
+  contactName: 'Jo',
+  contactPhone: '555-123-4567',
+  notes: 'Side door load-in',
+  notesOnPrintouts: false,
   hardStop: 23 * 60,
 }
 
@@ -65,6 +70,21 @@ describe('buildPrintSheet', () => {
     expect(sheet.rows[0]).toMatchObject({ time: 'TBD', duration: null })
     expect(sheet.hardStop).toBeNull()
     expect(buildPrintSheet([item()], planning, 'dj').hardStop).toBe('11:00 PM')
+  })
+
+  it('carries venue and contact to both views', () => {
+    for (const view of ['dj', 'vendor'] as const) {
+      const sheet = buildPrintSheet([item()], planning, view)
+      expect(sheet.venue).toEqual({ name: 'The Barn', address: '1 Farm Rd' })
+      expect(sheet.contact).toEqual({ name: 'Jo', phone: '555-123-4567' })
+    }
+  })
+
+  it('prints notes only when the toggle is on', () => {
+    expect(buildPrintSheet([item()], planning, 'dj').notes).toBeNull()
+    for (const view of ['dj', 'vendor'] as const) {
+      expect(buildPrintSheet([item()], { ...planning, notesOnPrintouts: true }, view).notes).toBe('Side door load-in')
+    }
   })
 
   it('lastUpdated is the newest updatedAt, null when empty', () => {

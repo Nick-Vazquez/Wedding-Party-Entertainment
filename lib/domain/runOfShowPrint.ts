@@ -1,4 +1,4 @@
-import type { Planning } from './planning'
+import { notesForPrintout, type Planning } from './planning'
 import { formatPlannedMinutes, type AnnouncedPerson, type RunOfShowItem, type Vendor } from './runOfShow'
 
 export type PrintView = 'dj' | 'vendor'
@@ -23,7 +23,9 @@ export type PrintSheet = {
   rows: PrintRow[]
   couple: string[]
   introduction: string
-  venueAndContacts: string
+  venue: { name: string; address: string }
+  contact: { name: string; phone: string }
+  notes: string | null // null unless the DJ opted into notes on printouts
   hardStop: string | null
   lastUpdated: string | null // ISO timestamp
 }
@@ -79,7 +81,9 @@ export function buildPrintSheet(
     rows,
     couple: planning.couple.people.map(nameWithPhonetic),
     introduction: planning.couple.introduction,
-    venueAndContacts: planning.venueAndContacts,
+    venue: { name: planning.venueName.trim(), address: planning.venueAddress.trim() },
+    contact: { name: planning.contactName.trim(), phone: planning.contactPhone.trim() },
+    notes: notesForPrintout(planning),
     hardStop: planning.hardStop === null ? null : formatPlannedMinutes(planning.hardStop),
     lastUpdated: newest([...items.map((i) => i.updatedAt), ...(planningUpdatedAt ? [planningUpdatedAt] : [])]),
   }
