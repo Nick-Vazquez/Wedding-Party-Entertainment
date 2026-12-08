@@ -16,25 +16,40 @@ const DockedContext = createContext(false)
 // S5/S11: at wide the open editor docks beside the list; below that RowEditor
 // portals itself (sheet or overlay panel), so the same call site works at every tier.
 // The tree shape never changes with `editorOpen`, so the list keeps its state.
+//
+// `aside` is a wide-only right rail (S11, e.g. a pending-changes inbox) that shares the
+// editor's column. S5: the open editor covers it; closing the editor brings it back.
+// Below wide the caller provides the rail's smaller form (banner, sheet) itself.
 export function RowEditorLayout({
   editor,
   editorOpen,
+  aside,
   children,
   className,
 }: {
   editor: ReactNode
   editorOpen: boolean
+  aside?: ReactNode
   children: ReactNode
   className?: string
 }) {
   const docked = useTier() === 'wide'
+  const showAside = docked && !editorOpen && aside != null && aside !== false
   return (
     <div
       data-slot="row-editor-layout"
-      className={cn(docked && editorOpen && 'grid grid-cols-[minmax(0,1fr)_380px] items-start gap-6', className)}
+      className={cn(
+        docked && (editorOpen || showAside) && 'grid grid-cols-[minmax(0,1fr)_380px] items-start gap-6',
+        className
+      )}
     >
       <div className="min-w-0">{children}</div>
       <DockedContext.Provider value={docked}>{editor}</DockedContext.Provider>
+      {showAside && (
+        <div data-slot="row-editor-aside" className="sticky top-4 flex max-h-[calc(100dvh-2rem)] min-h-0 flex-col">
+          {aside}
+        </div>
+      )}
     </div>
   )
 }
