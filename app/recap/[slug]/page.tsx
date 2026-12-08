@@ -1,3 +1,4 @@
+import { GuestPage } from '@/components/GuestPage'
 import type { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
@@ -36,7 +37,7 @@ export default async function PrivateRecapPage({
 }) {
   const { slug } = await params
   const event = await findEvent(slug)
-  if (!event) return <main><p>Page not found. Check the link and try again.</p></main>
+  if (!event) return <GuestPage><p>Page not found. Check the link and try again.</p></GuestPage>
   if (!event.branding.keepRecapPrivate) redirect(`/event/${event.joinCode}`)
 
   const { phase, changesAt, now } = currentPhase(event)
@@ -55,7 +56,7 @@ export default async function PrivateRecapPage({
   return (
     <>
       {watcher}
-      <main className="mx-auto flex max-w-lg flex-col gap-4 p-4">
+      <GuestPage>
         <RecapHeader event={event} />
         {phase === 'ended' ? (
           <PasswordForm slug={slug} wrong={(await searchParams).wrong !== undefined} />
@@ -63,7 +64,7 @@ export default async function PrivateRecapPage({
           <p className="text-center text-muted-foreground">The recap will be here after the event.</p>
         )}
         <DjFooter footer={event.djFooter} />
-      </main>
+      </GuestPage>
     </>
   )
 }

@@ -56,7 +56,7 @@ test('DJ footer links to booking, shows unlinked on displays, and can be hidden'
   await expect(toggle).toBeChecked()
   await toggle.uncheck()
   await page.locator('form').filter({ has: toggle }).getByRole('button', { name: 'Save' }).click()
-  await expect(page).toHaveURL(/saved=djfooter/)
+  await expect(page.locator('form').filter({ has: toggle }).getByText('Saved.', { exact: true })).toBeVisible()
   await expect(toggle).not.toBeChecked()
 
   await page.goto(`/event/${joinCode}`)

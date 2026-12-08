@@ -1,3 +1,4 @@
+import { GuestPage } from '@/components/GuestPage'
 import Link from 'next/link'
 import { Card } from '@/components/ui/card'
 import { DjFooter } from '@/components/DjFooter'
@@ -15,7 +16,7 @@ export default function PreEventHub({ event, eventCode, now }: { event: EventCon
   ]
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col items-center gap-4 p-4 text-center">
+    <GuestPage className="items-center text-center">
       {event.logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={event.logoUrl} alt="" className="size-24 rounded object-contain" />
@@ -40,6 +41,6 @@ export default function PreEventHub({ event, eventCode, now }: { event: EventCon
         ))}
       </div>
       <DjFooter footer={event.djFooter} />
-    </main>
+    </GuestPage>
   )
 }

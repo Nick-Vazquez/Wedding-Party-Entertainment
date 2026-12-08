@@ -23,7 +23,7 @@ const STAMP: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'sho
 
 function Notice({ title, body }: { title: string; body: string }) {
   return (
-    <main className="mx-auto max-w-2xl p-6">
+    <main className="mx-auto w-full max-w-2xl p-6">
       <h1 className="text-lg font-semibold">{title}</h1>
       <p className="mt-1 text-sm text-muted-foreground">{body}</p>
     </main>
@@ -77,7 +77,7 @@ export default async function RunOfShowPrintPage({
   }
 
   return (
-    <main className="mx-auto max-w-4xl bg-background p-4 text-sm text-foreground print:max-w-none print:p-0 print:text-[11px]">
+    <main className="mx-auto w-full max-w-4xl bg-background p-4 text-sm text-foreground print:max-w-none print:p-0 print:text-[11px]">
       <header className="mb-3 border-b pb-2">
         <h1 className="text-lg font-semibold print:text-base">
           {event.name} <span className="font-normal text-muted-foreground">{view === 'vendor' ? 'Vendor sheet' : 'DJ sheet'}</span>

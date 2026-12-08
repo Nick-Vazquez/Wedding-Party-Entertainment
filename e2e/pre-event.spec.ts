@@ -12,7 +12,9 @@ async function saveGuestPages(dj: Page, eventId: string, change: () => Promise<u
   await dj.goto(`/dj/${eventId}/settings`)
   await change()
   await dj.getByRole('button', { name: 'Save guest pages' }).click()
-  await expect(dj).toHaveURL(/saved=guestpages/)
+  await expect(
+    dj.locator('form').filter({ has: dj.getByRole('button', { name: 'Save guest pages' }) }).getByText('Saved.', { exact: true })
+  ).toBeVisible()
 }
 
 test('pre-event page, seating toggle, tagged pre-request and override to live', async ({

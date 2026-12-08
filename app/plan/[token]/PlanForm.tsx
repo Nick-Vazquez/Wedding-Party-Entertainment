@@ -22,7 +22,7 @@ const LOCKED_COPY = 'Your DJ has finalized the plan.'
 
 export function InactiveLink() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center p-4">
+    <main className="mx-auto w-full flex min-h-dvh max-w-lg flex-col justify-center p-4">
       <p className="text-center text-muted-foreground">{INACTIVE_COPY}</p>
     </main>
   )
@@ -287,7 +287,7 @@ export function PlanForm({ token, initial }: { token: string; initial: PlanPage 
   const missingLabels = plan.questions.filter((q) => missing.includes(q.id)).map((q) => q.label)
 
   return (
-    <main className="mx-auto flex max-w-lg flex-col gap-6 p-4 pb-8">
+    <main className="mx-auto w-full flex max-w-lg flex-col gap-6 p-4 pb-8">
       <header className="flex flex-col gap-1">
         <p className="text-sm text-muted-foreground">
           {plan.eventName}
