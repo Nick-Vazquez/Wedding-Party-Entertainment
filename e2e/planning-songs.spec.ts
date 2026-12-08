@@ -103,6 +103,9 @@ test('queue flags a pending request that matches do-not-play, refreshed on focus
 
   // Added after the queue loaded, as if from the planning tab.
   await seedEventSong(seededEvent.eventId, 'do_not_play', 'Shout', 'Tears for Fears')
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByText('Do not play')).toBeVisible()
+  // The queue text is server-rendered, so the focus listener may not be attached yet: re-dispatch until it is.
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByText('Do not play')).toBeVisible({ timeout: 1000 })
+  }).toPass()
 })

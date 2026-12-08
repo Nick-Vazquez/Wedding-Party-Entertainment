@@ -309,7 +309,9 @@ export function ChangesBanner() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm xl:hidden">
+      {/* Review sits beside the text, not at the far edge: at the desktop tier a row editor overlays the
+          right edge, and Review must stay reachable to swap to it (S5). */}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm xl:hidden">
         <span>{plural(n)} from the couple</span>
         <Button type="button" size="sm" variant="outline" onClick={openReview}>
           Review

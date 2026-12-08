@@ -184,6 +184,11 @@ test.describe('desktop', () => {
     await expect(rowEditor).toBeVisible()
     await expect(page).toHaveURL(/\?item=/)
 
+    // The overlay panel covers the right edge; Review must sit clear of it on any font metrics.
+    const reviewBox = await page.getByRole('button', { name: 'Review' }).boundingBox()
+    const panelBox = await panels.first().boundingBox()
+    expect(reviewBox!.x + reviewBox!.width).toBeLessThan(panelBox!.x)
+
     await page.getByRole('button', { name: 'Review' }).click()
     await expect(review).toBeVisible()
     await expect(rowEditor).toHaveCount(0)
