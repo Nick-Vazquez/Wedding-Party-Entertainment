@@ -37,7 +37,7 @@ test('old and new codes both resolve, and a joined guest stays signed in', async
   await legacy.evaluate((code) => localStorage.setItem(`guestName:${code}`, 'Legacy Lou'), oldCode)
 
   await loginAsDj(page, djEmail)
-  await page.goto(`/dj/${eventId}/settings`)
+  await page.goto(`/dj/${eventId}/details`)
   await changeCode(page, newCode)
 
   for (const code of [newCode.toLowerCase(), oldCode]) {
@@ -82,7 +82,7 @@ test("another event's codes, old ones included, and blocked words are rejected",
     expect((await rename(other.eventId, otherCurrent)).error).toBeNull()
 
     await loginAsDj(page, seededEvent.djEmail)
-    await page.goto(`/dj/${seededEvent.eventId}/settings`)
+    await page.goto(`/dj/${seededEvent.eventId}/details`)
     for (const code of [otherCurrent, other.joinCode]) {
       await field(page).fill(code)
       await expect(page.getByRole('status')).toHaveText('That code is taken.')

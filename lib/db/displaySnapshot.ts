@@ -6,6 +6,7 @@ import { listTablesForEvent } from './tables'
 import { listVotesForSession } from './answerVotes'
 import { listRequesterNames } from './songRequests'
 import { computeTableAnswers } from '@/lib/domain/tableAnswers'
+import { answeredTally } from '@/lib/domain/answeredTally'
 import { computeRevealedLeaderboard } from '@/lib/domain/leaderboard'
 import { manualSource, spotifyQueueSource, type NowPlaying } from '@/lib/domain/nowPlaying'
 import type { NowPlayingSourceName } from '@/lib/domain/display'
@@ -75,6 +76,9 @@ export async function loadDisplaySnapshot(joinCode: string) {
 
   const answers = computeTableAnswers(votes)
   const question = questions.find((q) => q.id === session?.current_question_id) ?? null
+  // Only once the session says so: an earlier run may have revealed it already. Guest
+  // phones can read this path, so correctness must never ship before the reveal.
+  const correctChoiceIndex = question && session?.status === 'revealed' ? (answerKey.get(question.id) ?? null) : null
 
   return {
     serverNow: Date.now(),
@@ -102,13 +106,9 @@ export async function loadDisplaySnapshot(joinCode: string) {
     },
     question: question && {
       text: question.text,
-      // Only once the session says so: an earlier run may have revealed it already.
-      correctChoiceIndex: session?.status === 'revealed' ? (answerKey.get(question.id) ?? null) : null,
+      correctChoiceIndex,
     },
-    tally: tables.map((t) => ({
-      label: t.label,
-      hasAnswered: answers.some((a) => a.tableId === t.id && a.questionId === question?.id),
-    })),
+    tally: answeredTally(tables, answers, question?.id ?? null, correctChoiceIndex),
     leaderboard: computeRevealedLeaderboard(
       tables,
       questions.map((q) => ({

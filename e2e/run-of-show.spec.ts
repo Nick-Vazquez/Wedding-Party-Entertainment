@@ -92,12 +92,13 @@ test('run of show editor: template, times, shift, people, reorder, moments, dupl
   await expect(page.getByRole('button', { name: 'Custom moment' })).toBeVisible()
 
   // Duplicate the original First dance twice; copies carry no moment key.
+  // The editor (S5) holds the item actions; the row is read-only (S4).
   const original = row(page, 'First dance')
   await original.getByRole('button', { name: 'Edit First dance' }).click()
-  await original.getByRole('button', { name: 'Duplicate' }).click()
+  await page.getByRole('button', { name: 'Duplicate' }).click()
   await expect(rows(page)).toHaveCount(15)
   await original.getByRole('button', { name: 'Edit First dance' }).click()
-  await original.getByRole('button', { name: 'Duplicate' }).click()
+  await page.getByRole('button', { name: 'Duplicate' }).click()
   await expect(rows(page)).toHaveCount(16)
   await expect(rows(page).filter({ hasText: 'First dance' })).toHaveCount(3)
   const stored = await runOfShowRows(seededEvent.eventId)

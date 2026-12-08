@@ -1,14 +1,17 @@
-import { advanceSessionInDb } from '@/lib/db/sessions'
+import { SessionActionError, stepSessionInDb } from '@/lib/db/sessions'
+import { isUuid } from '@/lib/domain/uuid'
 
-export async function POST(request: Request, { params }: { params: Promise<{ sessionId: string }> }) {
+// The primary step (D1): start, reveal, next or finish. Takes no body: the server
+// decides which from the session's current state in the database.
+export async function POST(_request: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params
-  const { eventId } = await request.json()
+  if (!isUuid(sessionId)) return Response.json({ ok: false, error: 'invalid request' }, { status: 400 })
   try {
-    await advanceSessionInDb(sessionId, eventId)
-    return Response.json({ ok: true })
+    const session = await stepSessionInDb(sessionId)
+    return Response.json({ ok: true, session })
   } catch (error) {
-    // I5: surface failures (e.g. an unauthenticated/unowned session update that RLS
-    // silently matched zero rows for) instead of always returning 200.
-    return Response.json({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 })
+    // I5: surface failures (e.g. a zero-row update under RLS) instead of always 200.
+    const status = error instanceof SessionActionError ? error.status : 500
+    return Response.json({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' }, { status })
   }
 }

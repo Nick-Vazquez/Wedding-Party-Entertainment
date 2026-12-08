@@ -51,7 +51,7 @@ test('DJ footer links to booking, shows unlinked on displays, and can be hidden'
     await expect(page.locator('footer a'), path).toHaveCount(0)
   }
 
-  await page.goto(`/dj/${eventId}/settings`)
+  await page.goto(`/dj/${eventId}/details`)
   const toggle = page.getByLabel('Show DJ footer')
   await expect(toggle).toBeChecked()
   await toggle.uncheck()

@@ -1,7 +1,7 @@
 # 01 — Questionnaire answers not shown on DJ Planning tab
 
 **Reported:** 2026-12-07, manual testing
-**Status:** Diagnosed, not fixed
+**Status:** Fixed 2026-12-08 in the Planning workspace (ux-interactions Wave 2A, [implementation-log](../ux-interactions/implementation-log.md) D-42). Collapsed questionnaire rows show the couple's saved answer via `formatAnswer`; covered by `e2e/planning-workspace.spec.ts` (component test still blocked by D-3).
 
 ## Symptom
 

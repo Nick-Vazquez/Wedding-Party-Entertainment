@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/serverClient'
+import { naturalCompare } from '@/lib/domain/naturalSort'
 
 export async function createTable(eventId: string, label: string) {
   const supabase = await createClient()
@@ -18,10 +19,12 @@ export async function listTablesForEvent(eventId: string) {
     .from('tables')
     .select('id, label, floorplan_url')
     .eq('event_id', eventId)
-    .order('label')
 
   if (error) throw error
-  return data.map((t) => ({ id: t.id, label: t.label, floorplanUrl: t.floorplan_url as string | null }))
+  // Labels are free text ("2", "Table 10", "Head table"), so sort naturally here, not with SQL's text order.
+  return data
+    .map((t) => ({ id: t.id, label: t.label, floorplanUrl: t.floorplan_url as string | null }))
+    .sort((a, b) => naturalCompare(a.label, b.label))
 }
 
 export async function getTableById(tableId: string) {
@@ -40,5 +43,19 @@ export async function getTableById(tableId: string) {
 export async function updateTableFloorplanUrl(tableId: string, url: string) {
   const supabase = await createClient()
   const { error } = await supabase.from('tables').update({ floorplan_url: url }).eq('id', tableId)
+  if (error) throw error
+}
+
+export async function renameTable(eventId: string, tableId: string, label: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.from('tables').update({ label }).eq('id', tableId).eq('event_id', eventId)
+  if (error) throw error
+}
+
+// guests.table_id is `on delete set null` (0007), so seated guests become unassigned.
+// answer_votes.table_id is `on delete cascade` (0028): the table's trivia answers go too.
+export async function deleteTable(eventId: string, tableId: string) {
+  const supabase = await createClient()
+  const { error } = await supabase.from('tables').delete().eq('id', tableId).eq('event_id', eventId)
   if (error) throw error
 }

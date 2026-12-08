@@ -4,6 +4,9 @@ import * as React from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PeopleEditor } from '@/components/PeopleEditor'
+import { HIGHLIGHT_CLASS, useTargetHighlight } from '@/components/patterns/TargetHighlight'
+import { targetKey } from '@/lib/domain/planningTargets'
+import { cn } from '@/lib/utils'
 import { parsePlannedTime } from '@/lib/domain/runOfShow'
 import { CONTACT_NAME_MAX, NOTES_MAX, PHONE_MAX, isValidPhone, type Planning } from '@/lib/domain/planning'
 import { toTimeInput } from './RunOfShowItemEditor'
@@ -86,10 +89,18 @@ export function PlanningHeaderForm({ planning, startMinutes, onSave }: Props) {
   const [intro, setIntro] = React.useState(planning.couple.introduction)
   const [notes, setNotes] = React.useState(planning.notes)
   const [hardStop, setHardStop] = React.useState(toTimeInput(planning.hardStop))
+  // The couple's names and introduction are a target of the changes rail.
+  const { attach: coupleRef, highlighted: coupleHighlighted, targetProps: coupleTarget } = useTargetHighlight<HTMLDivElement>(
+    targetKey.couple()
+  )
 
   return (
     <section aria-label="Event details" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
+      <div
+        ref={coupleRef}
+        {...coupleTarget}
+        className={cn('-m-2 flex flex-col gap-2 rounded-lg p-2', coupleHighlighted && HIGHLIGHT_CLASS)}
+      >
         <h3 className="text-sm font-medium">Couple</h3>
         <PeopleEditor
           people={planning.couple.people}

@@ -98,6 +98,7 @@ export async function updateSeededEvent(
   eventId: string,
   patch: {
     starts_at?: string
+    ended_at?: string | null
     timezone?: string
     subtitle?: string
     enabled_apps?: string[]
@@ -175,8 +176,39 @@ export async function setSessionStatus(sessionId: string, status: 'running' | 'r
   if (error) throw error
 }
 
+export async function sessionIdForEvent(eventId: string): Promise<string> {
+  const { data, error } = await serviceClient().from('sessions').select('id').eq('event_id', eventId).single()
+  if (error) throw error
+  return data.id
+}
+
+export async function setQuestionRevealed(questionId: string, revealed = true): Promise<void> {
+  const { error } = await serviceClient()
+    .from('questions')
+    .update({ revealed_at: revealed ? new Date().toISOString() : null })
+    .eq('id', questionId)
+  if (error) throw error
+}
+
 export async function setGuestTable(guestId: string, tableId: string): Promise<void> {
   const { error } = await serviceClient().from('guests').update({ table_id: tableId }).eq('id', guestId)
+  if (error) throw error
+}
+
+export async function guestTableId(guestId: string): Promise<string | null> {
+  const { data, error } = await serviceClient().from('guests').select('table_id').eq('id', guestId).single()
+  if (error) throw error
+  return data.table_id
+}
+
+export async function seedAnswerVote(vote: { sessionId: string; questionId: string; tableId: string; choiceIndex?: number }): Promise<void> {
+  const { error } = await serviceClient().from('answer_votes').insert({
+    session_id: vote.sessionId,
+    question_id: vote.questionId,
+    table_id: vote.tableId,
+    voter_id: crypto.randomUUID(),
+    choice_index: vote.choiceIndex ?? 0,
+  })
   if (error) throw error
 }
 
@@ -295,6 +327,12 @@ export async function questionnaireState(
     .single()
   if (error) throw error
   return data
+}
+
+export async function questionnaireAppliedAnswers(eventId: string): Promise<Record<string, unknown>> {
+  const { data, error } = await serviceClient().from('questionnaires').select('applied_answers').eq('event_id', eventId).single()
+  if (error) throw error
+  return data.applied_answers
 }
 
 // Stands in for the couple's autosave: sets answers and the submitted state.

@@ -5,9 +5,14 @@ import { seedEvent, teardownEvent, seedEventSong, eventSongExists, seedSongReque
 
 async function addTyped(page: Page, list: string, title: string, artist: string) {
   const section = page.getByRole('region', { name: list, exact: true })
+  // Doc 01 keyboard path: Enter in the title opens manual entry and focuses the artist; Enter there adds.
   await section.getByLabel('Song title').fill(title)
-  await section.getByLabel('Artist').fill(artist)
-  await section.getByRole('button', { name: 'Use as typed' }).click()
+  await section.getByLabel('Song title').press('Enter')
+  const artistInput = section.getByLabel('Artist', { exact: true })
+  await expect(artistInput).toBeFocused()
+  await artistInput.fill(artist)
+  await artistInput.press('Enter')
+  await expect(artistInput).toBeHidden()
 }
 
 // dnd-kit KeyboardSensor; gating mirrors e2e/trivia-editor.spec.ts.
@@ -29,7 +34,7 @@ async function keyboardMoveUp(page: Page, list: string, handleIndex: number) {
 
 test('planning tab: song lists', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
-  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await page.goto(`/dj/${seededEvent.eventId}/planning/songs`)
   await expect(page.getByRole('heading', { name: 'Songs' })).toBeVisible()
 
   const dnp = page.getByRole('region', { name: 'Do not play', exact: true })
@@ -77,7 +82,7 @@ test("planning songs: another DJ's song is untouchable, own song deletable, bad 
     expect((await page.request.delete(`/api/dj/${seededEvent.eventId}/songs/not-a-uuid`)).status()).toBe(404)
     expect((await page.request.patch(`/api/dj/not-a-uuid/songs/${own.id}`, { data: { note: null } })).status()).toBe(404)
 
-    await page.goto(`/dj/${seededEvent.eventId}/planning`)
+    await page.goto(`/dj/${seededEvent.eventId}/planning/songs`)
     const must = page.getByRole('region', { name: 'Must play', exact: true })
     await must.getByRole('button', { name: 'Remove Mine' }).click()
     await expect(must.getByText('Mine')).toHaveCount(0)
@@ -98,6 +103,9 @@ test('queue flags a pending request that matches do-not-play, refreshed on focus
 
   // Added after the queue loaded, as if from the planning tab.
   await seedEventSong(seededEvent.eventId, 'do_not_play', 'Shout', 'Tears for Fears')
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByText('Do not play')).toBeVisible()
+  // The queue text is server-rendered, so the focus listener may not be attached yet: re-dispatch until it is.
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByText('Do not play')).toBeVisible({ timeout: 1000 })
+  }).toPass()
 })

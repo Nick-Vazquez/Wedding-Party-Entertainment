@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { claimsRequest, normalizeRequesterName, parseRequesterInput, showsRequesterNames } from './requester'
+import {
+  REQUESTER_NAMES_MODES,
+  claimsRequest,
+  normalizeRequesterName,
+  parseRequesterInput,
+  parseRequesterNamesMode,
+  requesterNamesMode,
+  requesterNamesPatch,
+  showsRequesterNames,
+} from './requester'
 import { parseBranding } from './branding'
 
 const guestId = '3f2b8c1a-9d4e-4f6a-8b2c-1e5d7a9c0b3f'
@@ -50,10 +59,36 @@ describe('claimsRequest', () => {
 })
 
 describe('showsRequesterNames', () => {
-  it('uses each phase’s own toggle', () => {
-    const liveOnly = parseBranding({ showRequesterNames: true })
-    const preOnly = parseBranding({ preEventRequesterNames: true })
-    expect([showsRequesterNames(liveOnly, 'live'), showsRequesterNames(liveOnly, 'pre-event')]).toEqual([true, false])
-    expect([showsRequesterNames(preOnly, 'live'), showsRequesterNames(preOnly, 'pre-event')]).toEqual([false, true])
+  const phases = ['pre-event', 'live', 'ended'] as const
+  const shown = (flags: object) => phases.map((p) => showsRequesterNames(parseBranding(flags), p))
+
+  it('follows the merged choice in each phase', () => {
+    expect(shown({})).toEqual([false, false, false])
+    expect(shown({ showRequesterNames: true })).toEqual([false, true, true])
+    expect(shown({ showRequesterNames: true, preEventRequesterNames: true })).toEqual([true, true, true])
+  })
+
+  it('hides names everywhere for the legacy before-the-event-only combination', () => {
+    expect(shown({ preEventRequesterNames: true })).toEqual([false, false, false])
+  })
+})
+
+describe('requester names mode', () => {
+  it('reads the two flags as one choice', () => {
+    const mode = (flags: object) => requesterNamesMode(parseBranding(flags))
+    expect(mode({})).toBe('never')
+    expect(mode({ showRequesterNames: true })).toBe('during')
+    expect(mode({ showRequesterNames: true, preEventRequesterNames: true })).toBe('always')
+    expect(mode({ preEventRequesterNames: true })).toBe('never')
+  })
+
+  it.each(REQUESTER_NAMES_MODES)('round-trips %s through the patch', (m) => {
+    expect(requesterNamesMode(requesterNamesPatch(m))).toBe(m)
+  })
+
+  it('parses only the known modes', () => {
+    expect(parseRequesterNamesMode('during')).toBe('during')
+    expect(parseRequesterNamesMode('sometimes')).toBeNull()
+    expect(parseRequesterNamesMode(null)).toBeNull()
   })
 })

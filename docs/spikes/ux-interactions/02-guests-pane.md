@@ -1,7 +1,8 @@
 # 02 — Guests pane: bounded list, search, tables move in
 
 **Raised:** 2026-12-07, manual testing (DJ Guests tab)
-**Status:** Decided 2026-12-07. The mobile table filter is a follow-up.
+**Status:** Decided 2026-12-07. The mobile table filter follow-up is decided in [05](05-mobile-table-filter.md).
+**Implemented:** 2026-12-08, Wave 1B (implementation log D-14, D-19 to D-27). The mobile table filter (decision 6) followed in Wave 2C as a phone chip row ([05](05-mobile-table-filter.md), D-52 to D-55). Added beyond the doc: an "Unassigned" filter entry (D-21), and the delete dialog also names the trivia answers that cascade with the table (D-20).
 **Standards recorded:** S3 (bounded scrolling list), S4 (rows are read-only until edited), S5 (responsive editor surface), S1 applied (search clear)
 
 ## Decisions (2026-12-07)
@@ -11,7 +12,7 @@
 3. **Delete table:** unassign the seated guests, after a modal confirmation that states the count.
 4. **"Seating published"** moves from Settings → Guest pages to the Guests tab.
 5. **Desktop:** tables as a filter rail at `xl` (D7).
-6. **Mobile table filter:** a follow-up. Phones get a mobile-friendly way to filter by table (for example a chip row or a filter sheet). The design is deferred, and search covers it until then.
+6. **Mobile table filter:** a follow-up. **Done** 2026-12-08: a chip row, designed in [05](05-mobile-table-filter.md). Phones get a mobile-friendly way to filter by table (for example a chip row or a filter sheet). The design is deferred, and search covers it until then.
 
 ## Gripe
 
@@ -134,7 +135,7 @@ xl (≥1280)
 
 ## Follow-ups
 
-- Mobile table filter (decision 6). Design it alongside the "search filters as you type" candidate standard so filter and search compose.
+- ~~Mobile table filter (decision 6). Design it alongside the "search filters as you type" candidate standard so filter and search compose.~~ Done: [05](05-mobile-table-filter.md) and S17, built in Wave 2C.
 
 ## Test gap
 

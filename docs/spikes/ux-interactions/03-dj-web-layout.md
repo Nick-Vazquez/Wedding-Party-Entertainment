@@ -1,8 +1,27 @@
 # 03 — DJ web layout: using desktop width for pre-event planning
 
 **Raised:** 2026-12-07
-**Status:** Decided 2026-12-07, including the Settings relocation and rename (D6).
+**Status:** Decided 2026-12-07, including the Settings relocation and rename (D6). Navigation and D6 implemented in Wave 1C; the Planning workspace (option D) in Wave 2A.
 **Standards recorded:** S5, S6, S7, S8, S9, S10, S11, S12
+
+## Implemented (Wave 1C, 2026-12-08)
+
+Decisions 2–4, option E and the D6 relocations are built. See [implementation-log](implementation-log.md) D-28 to D-35.
+- **Navigation:** `components/patterns/SectionNav` (labelled sidebar at `xl`, icon rail with tooltips at `lg`, current-section trigger plus left drawer on phone).
+- **Default tab:** `/dj/[eventId]` lands on Planning, Live, or **Export after the end** (D-28). Deep links never redirect.
+- **Rename:** the route is `/details`; `/settings` 308-redirects (D-29).
+- **Shell width:** sidebar plus content up to 1536px; form pages cap themselves (D-30).
+- **D6:** requester names (merged into Never / During event / Always, D-31) on Song Requests; display rotation and Spotify queue on Live; Recap on Export. Tables and seating moved in Wave 1B.
+
+**Deferred:**
+- "Event details" as a page heading: the tabs have no page headings yet (D-35).
+
+## Implemented (Wave 2A, 2026-12-08)
+
+Decisions 1 and 5 and option D are built, with triage 01 folded in. See [implementation-log](implementation-log.md) D-40 to D-45.
+- **Sub-tabs:** `/planning/run-of-show`, `/planning/questionnaire`, `/planning/songs` (`components/patterns/SubTabs`); `/planning` redirects to Run of show (D-40).
+- **Lists and editors (option C):** run-of-show items (`?item=`) and questions (`?question=`) open in `RowEditor`; rows are read-only and questions show the couple's answer. Song notes stay inline (S5 exception) (D-41, D-42).
+- **Changes rail:** `RowEditorLayout`'s new `aside` slot at wide, hidden while an editor is open. Hover or focus highlights the target row; a change for another sub-tab offers "Go to" rather than switching on hover. Apply flashes the rows it changed. Below wide: a banner opening a sheet or overlay panel (D-43). Dismiss is new (D-44).
 
 ## Decisions (2026-12-07)
 

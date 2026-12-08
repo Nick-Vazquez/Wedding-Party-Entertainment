@@ -22,6 +22,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { SongPicker } from '@/components/SongPicker'
+import { RowEditorLayout } from '@/components/patterns/RowEditor'
+import { HIGHLIGHT_CLASS, useTargetHighlight } from '@/components/patterns/TargetHighlight'
+import { targetKey } from '@/lib/domain/planningTargets'
+import { cn } from '@/lib/utils'
+import { useChangesRail } from './ChangesPanel'
 import type { EventSong, SongListKey } from '@/lib/domain/songLists'
 import type { SongRef } from '@/lib/domain/songRef'
 
@@ -100,6 +105,7 @@ function SongList({
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
+  const { attach, highlighted, targetProps } = useTargetHighlight<HTMLElement>(targetKey.songList(list))
   const entries = songs.filter((s) => s.list === list).sort((a, b) => a.position - b.position)
   const ids = entries.map((e) => e.id)
 
@@ -161,7 +167,12 @@ function SongList({
   }
 
   return (
-    <section aria-label={title} className="flex flex-col gap-2">
+    <section
+      ref={attach}
+      aria-label={title}
+      {...targetProps}
+      className={cn('-m-2 flex flex-col gap-2 rounded-lg p-2', highlighted && HIGHLIGHT_CLASS)}
+    >
       <h3 className="text-sm font-medium">{title}</h3>
       <SongPicker onPick={add} />
       {error && (
@@ -189,8 +200,11 @@ function SongList({
 
 export function SongsSection({ eventId, initialSongs }: { eventId: string; initialSongs: EventSong[] }) {
   const [songs, setSongs] = React.useState(initialSongs)
+  const rail = useChangesRail()
 
+  // S5 exception: a song's note is one short line, so it stays inline and there's no row editor.
   return (
+    <RowEditorLayout editor={null} editorOpen={false} aside={rail}>
     <Card>
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>Songs</CardTitle>
@@ -201,5 +215,6 @@ export function SongsSection({ eventId, initialSongs }: { eventId: string; initi
         ))}
       </CardContent>
     </Card>
+    </RowEditorLayout>
   )
 }

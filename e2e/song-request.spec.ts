@@ -58,7 +58,7 @@ async function openGuest(browser: Browser, event: SeededEvent) {
 async function requestViaUi(page: Page, track: ReturnType<typeof uniqueTrack>) {
   await page.route('**/api/music/search*', (route) => route.fulfill({ json: { tracks: [track] } }))
   await page.getByPlaceholder('Search for a song...').fill(track.title)
-  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('button', { name: 'Request', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Requested!' })).toBeVisible()
 }
@@ -136,19 +136,21 @@ test('linked, freeform and anonymous requests, a second voter, and the names tog
   await expect(requestCard(dj.page, anonTrack.title).getByText('requested by')).toHaveCount(0)
 
   // Turning the toggle on reaches open guest and display pages without a reload.
-  await dj.page.goto(`/dj/${seededEvent.eventId}/settings`)
-  await dj.page.getByLabel('Show requester names').check()
+  // Requester names moved to the Song Requests tab (D6).
+  await dj.page.goto(`/dj/${seededEvent.eventId}/song-requests`)
+  await expect(dj.page.getByRole('radio', { name: 'Never' })).toBeChecked()
+  await dj.page.getByRole('radio', { name: 'During event' }).check()
   await dj.page.getByRole('button', { name: 'Save names setting' }).click()
   await expect(
     dj.page.locator('form').filter({ has: dj.page.getByRole('button', { name: 'Save names setting' }) }).getByText('Saved.', { exact: true })
   ).toBeVisible()
-  await expect(dj.page.getByLabel('Show requester names')).toBeChecked()
+  await expect(dj.page.getByRole('radio', { name: 'During event' })).toBeChecked()
   for (const { page } of [anon, display]) {
     await expect(requestCard(page, freeTrack.title).getByText('requested by Dave')).toBeVisible()
   }
 
   // Rejecting happens in place on the tab, and the request leaves guest lists over Realtime.
-  await dj.page.getByRole('tab', { name: 'Song Requests' }).click()
+  await dj.page.getByRole('navigation', { name: 'Event sections' }).getByRole('link', { name: 'Song Requests' }).click()
   const songRequestsUrl = `/dj/${seededEvent.eventId}/song-requests`
   await expect(dj.page).toHaveURL(new RegExp(`${songRequestsUrl}$`))
   await requestCard(dj.page, anonTrack.title).getByRole('button', { name: 'Reject' }).click()

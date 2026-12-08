@@ -32,7 +32,7 @@ async function keyboardMoveUp(page: Page, title: string, above: string) {
 
 test('DJ questionnaire: drag reorder by keyboard persists; blank title is inline', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
-  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await page.goto(`/dj/${seededEvent.eventId}/planning/questionnaire`)
   const q = page.getByRole('region', { name: 'Questionnaire' })
   const items = q.getByRole('list', { name: 'Questions' }).locator(':scope > li')
   await q.getByRole('button', { name: 'Standard wedding' }).click()
@@ -96,7 +96,7 @@ test('questionnaire API: validation, no-replace conflict, and cross-DJ isolation
     await ctx.close()
     await teardownEvent(other)
   }
-  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await page.goto(`/dj/${seededEvent.eventId}/planning/questionnaire`)
   const q = page.getByRole('region', { name: 'Questionnaire' })
   await expect(q.getByLabel('Title')).toHaveValue('Plan your music')
   await expect(q.getByRole('list', { name: 'Questions' }).locator(':scope > li')).toHaveCount(18)
@@ -104,7 +104,7 @@ test('questionnaire API: validation, no-replace conflict, and cross-DJ isolation
 
 test('DJ questionnaire: template, edit, reorder, link shown once, regenerate confirm', async ({ page, seededEvent }) => {
   await loginAsDj(page, seededEvent.djEmail)
-  await page.goto(`/dj/${seededEvent.eventId}/planning`)
+  await page.goto(`/dj/${seededEvent.eventId}/planning/questionnaire`)
   const q = page.getByRole('region', { name: 'Questionnaire' })
   const items = q.getByRole('list', { name: 'Questions' }).locator(':scope > li')
 
@@ -117,6 +117,8 @@ test('DJ questionnaire: template, edit, reorder, link shown once, regenerate con
   await expect(q.getByText('No matching moment in the run of show.')).toHaveCount(8)
 
   // Delete the last-dance question.
+  // Delete lives in the open editor (S4); the question has no answer, so no confirmation.
+  await q.getByRole('button', { name: 'Edit Last dance song' }).click()
   const del = page.waitForResponse((r) => r.url().endsWith('/questionnaire') && r.request().method() === 'PATCH')
   await q.getByRole('button', { name: 'Delete Last dance song' }).click()
   expect((await del).ok()).toBe(true)
@@ -229,8 +231,17 @@ test.describe('couple planning page', () => {
 
     const never = question(page, 'Songs to never play')
     await never.getByLabel('Song title').fill('Shout')
-    await never.getByLabel('Artist').fill('The Isley Brothers')
-    await never.getByRole('button', { name: 'Use as typed' }).click()
+    await never.getByRole('button', { name: 'Manual', exact: true }).click()
+    const artist = never.getByLabel('Artist', { exact: true })
+    await expect(artist).toBeFocused()
+    await expect(never.getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
+    await expect(never.getByText("Add the artist to save a song that isn't in the catalog")).toBeVisible()
+    await never.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(artist).toBeHidden()
+    await expect(never.getByLabel('Song title')).toHaveValue('Shout')
+    await never.getByRole('button', { name: 'Manual', exact: true }).click()
+    await artist.fill('The Isley Brothers')
+    await never.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(never.getByRole('listitem')).toContainText('Shout')
 
     await expect(page.getByText('Saved', { exact: true })).toBeVisible()
@@ -348,7 +359,7 @@ test.describe('couple planning page', () => {
     try {
       const dj = await djContext.newPage()
       await loginAsDj(dj, seededEvent.djEmail)
-      await dj.goto(`/dj/${seededEvent.eventId}/planning`)
+      await dj.goto(`/dj/${seededEvent.eventId}/planning/questionnaire`)
       const q = dj.getByRole('region', { name: 'Questionnaire' })
       await q.getByRole('button', { name: 'Lock questionnaire' }).click()
       await expect(q.getByRole('button', { name: 'Unlock questionnaire' })).toBeVisible()
@@ -503,6 +514,7 @@ test('DJ apply: review, apply all, removals spare DJ songs, unplaceable stays pe
   await expect(panel).toHaveCount(0)
   await expect(page.getByTestId('planning-dot')).toHaveCount(0)
   await expect(page.getByText('Perfect').first()).toBeVisible()
+  await page.getByRole('navigation', { name: 'Planning' }).getByRole('link', { name: 'Songs' }).click()
   const dnp = page.getByRole('region', { name: 'Do not play', exact: true })
   await expect(dnp.getByText('Shout')).toBeVisible()
   await expect(dnp.getByText('Couple', { exact: true })).toBeVisible()

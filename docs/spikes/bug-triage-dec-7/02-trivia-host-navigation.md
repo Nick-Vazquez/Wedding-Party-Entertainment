@@ -1,7 +1,7 @@
 # 02 — Trivia host navigation: no back, skip is accidental
 
 **Reported:** 2026-12-07, manual testing
-**Status:** Diagnosed, not fixed
+**Status:** Fixed 2026-12-08 (Wave 2B, [ux-interactions doc 04](../ux-interactions/04-trivia-host-controls.md), implementation log D-46 to D-51)
 
 ## Symptom
 

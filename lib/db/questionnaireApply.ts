@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { describeAction, diffAnswers, fingerprintAnswer, planApply, type ApplyAction, type ApplyContext, type Change } from '@/lib/domain/questionnaireApply'
+import { describeAction, diffAnswers, fingerprintAnswer, planApply, recordSeen, type ApplyAction, type ApplyContext, type Change } from '@/lib/domain/questionnaireApply'
 import type { Answers } from '@/lib/domain/questionnaire'
 import { isValidPhone } from '@/lib/domain/planning'
 import { InvalidInputError } from '@/lib/domain/runOfShowInput'
@@ -154,15 +154,42 @@ export async function applyQuestions(
     }
   }
   if (result.applied.length) {
-    const next: Answers = { ...questionnaire.appliedAnswers }
-    for (const id of result.applied) {
-      if (Object.hasOwn(questionnaire.answers, id)) next[id] = questionnaire.answers[id]
-      else delete next[id]
-    }
     try {
-      await markApplied(supabase, eventId, next)
+      await markApplied(supabase, eventId, recordSeen(questionnaire.appliedAnswers, questionnaire.answers, result.applied))
     } catch {
       throw new MarkFailedError('Could not record applied answers')
+    }
+  }
+  return result
+}
+
+export type DismissResult = { dismissed: string[]; changed: string[] }
+
+// Marks changes as reviewed without touching the run of show or song lists. Same fingerprint
+// guard as apply: an answer the couple changed since the DJ looked is not dismissed.
+export async function dismissQuestions(
+  supabase: SupabaseClient,
+  eventId: string,
+  requested: ApplyRequest[]
+): Promise<DismissResult | { unknown: string[] } | null> {
+  const q = await getQuestionnaire(supabase, eventId)
+  if (!q) return null
+  const changes = diffAnswers(q.questions, q.appliedAnswers, q.answers)
+  const unknown = requested.filter((r) => !changes.some((c) => c.questionId === r.questionId))
+  if (unknown.length) return { unknown: unknown.map((r) => r.questionId) }
+
+  const result: DismissResult = { dismissed: [], changed: [] }
+  for (const { questionId: id, fingerprint } of requested) {
+    if (result.dismissed.includes(id) || result.changed.includes(id)) continue
+    const change = changes.find((c) => c.questionId === id)!
+    if (fingerprintAnswer(change.after) !== fingerprint) result.changed.push(id)
+    else result.dismissed.push(id)
+  }
+  if (result.dismissed.length) {
+    try {
+      await markApplied(supabase, eventId, recordSeen(q.appliedAnswers, q.answers, result.dismissed))
+    } catch {
+      throw new MarkFailedError('Could not record dismissed answers')
     }
   }
   return result

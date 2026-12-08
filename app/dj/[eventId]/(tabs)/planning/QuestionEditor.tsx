@@ -51,7 +51,7 @@ export function QuestionEditor({ question, moments, onChange, onBlur }: Props) {
   )
 
   return (
-    <div className="flex flex-col gap-3 border-t pt-3">
+    <div className="flex flex-col gap-3">
       <Label className="flex flex-col items-start gap-1">
         Label
         <Input value={q.label} maxLength={200} onChange={(e) => set({ label: e.target.value })} onBlur={onBlur} />
