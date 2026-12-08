@@ -6,6 +6,8 @@
 // a production project.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { generateJoinCode } from '../../lib/domain/joinCode'
+import { generatePlanToken } from '../../lib/domain/planToken'
+import { STANDARD_WEDDING_QUESTIONNAIRE } from '../../lib/domain/questionnaireTemplates'
 
 let client: SupabaseClient | undefined
 
@@ -182,4 +184,133 @@ export async function listVoteTables(sessionId: string): Promise<string[]> {
   const { data, error } = await serviceClient().from('answer_votes').select('table_id').eq('session_id', sessionId)
   if (error) throw error
   return data.map((v) => v.table_id)
+}
+
+export async function seedEventSong(
+  eventId: string,
+  list: 'must_play' | 'do_not_play',
+  title: string,
+  artist: string
+): Promise<{ id: string }> {
+  const song = { title, artist, isrc: null, provider: null, providerTrackId: null, albumArtUrl: null }
+  const { data, error } = await serviceClient()
+    .from('event_songs')
+    .insert({ event_id: eventId, list, song, isrc: null, note: null, source: 'dj', position: 0 })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function eventSongExists(id: string): Promise<boolean> {
+  const { data, error } = await serviceClient().from('event_songs').select('id').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data !== null
+}
+
+export async function seedPlanningTemplate(
+  djUserId: string,
+  kind: 'run_of_show' | 'questionnaire',
+  name: string
+): Promise<{ id: string }> {
+  const { data, error } = await serviceClient()
+    .from('planning_templates')
+    .insert({ dj_user_id: djUserId, kind, name, body: {} })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function planningTemplateNames(djUserId: string): Promise<string[]> {
+  const { data, error } = await serviceClient().from('planning_templates').select('name').eq('dj_user_id', djUserId)
+  if (error) throw error
+  return data.map((r) => r.name)
+}
+
+export async function seedRunOfShowItem(
+  eventId: string,
+  title: string,
+  opts: { position?: number; momentKey?: string | null; fields?: Record<string, unknown> } = {}
+): Promise<{ id: string }> {
+  const { data, error } = await serviceClient()
+    .from('run_of_show_items')
+    .insert({ event_id: eventId, title, position: opts.position ?? 0, moment_key: opts.momentKey ?? null, ...opts.fields })
+    .select('id')
+    .single()
+  if (error) throw error
+  return { id: data.id }
+}
+
+export async function runOfShowRows(
+  eventId: string
+): Promise<{ id: string; title: string; moment_key: string | null; planned_minutes: number | null; people: unknown }[]> {
+  const { data, error } = await serviceClient()
+    .from('run_of_show_items')
+    .select('id, title, moment_key, planned_minutes, people')
+    .eq('event_id', eventId)
+    .order('position')
+  if (error) throw error
+  return data
+}
+
+// A questionnaire with the built-in "Standard wedding" questions (stable ids) and a live
+// link. Returns the raw token for the /plan URL; only its hash is stored.
+export async function seedQuestionnaire(
+  eventId: string,
+  opts: { questions?: unknown[]; locked?: boolean } = {}
+): Promise<{ token: string; questionIds: string[] }> {
+  const { token, hash } = generatePlanToken()
+  const questions = opts.questions ?? STANDARD_WEDDING_QUESTIONNAIRE.body.questions
+  const { error } = await serviceClient()
+    .from('questionnaires')
+    .insert({
+      event_id: eventId,
+      title: STANDARD_WEDDING_QUESTIONNAIRE.body.title,
+      intro: STANDARD_WEDDING_QUESTIONNAIRE.body.intro,
+      questions,
+      token_hash: hash,
+      token_created_at: new Date().toISOString(),
+      locked_at: opts.locked ? new Date().toISOString() : null,
+    })
+  if (error) throw error
+  return { token, questionIds: questions.map((q) => (q as { id: string }).id) }
+}
+
+export async function setQuestionnaireLocked(eventId: string, locked: boolean): Promise<void> {
+  const { error } = await serviceClient()
+    .from('questionnaires')
+    .update({ locked_at: locked ? new Date().toISOString() : null })
+    .eq('event_id', eventId)
+  if (error) throw error
+}
+
+export async function questionnaireState(
+  eventId: string
+): Promise<{ answers: Record<string, unknown>; submitted_at: string | null }> {
+  const { data, error } = await serviceClient()
+    .from('questionnaires')
+    .select('answers, submitted_at')
+    .eq('event_id', eventId)
+    .single()
+  if (error) throw error
+  return data
+}
+
+// Stands in for the couple's autosave: sets answers and the submitted state.
+export async function setQuestionnaireAnswers(eventId: string, answers: Record<string, unknown>): Promise<void> {
+  const stamp = new Date().toISOString()
+  const { error } = await serviceClient()
+    .from('questionnaires')
+    .update({ answers, answers_updated_at: stamp, submitted_at: stamp })
+    .eq('event_id', eventId)
+  if (error) throw error
+}
+
+export async function eventSongRows(
+  eventId: string
+): Promise<{ list: string; title: string; source: string }[]> {
+  const { data, error } = await serviceClient().from('event_songs').select('list, song, source').eq('event_id', eventId)
+  if (error) throw error
+  return data.map((r) => ({ list: r.list, title: (r.song as { title: string }).title, source: r.source }))
 }

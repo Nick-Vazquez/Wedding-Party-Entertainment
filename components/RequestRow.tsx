@@ -13,6 +13,7 @@ export function RequestRow({
   actions,
   showRequester = false,
   showPreEventTag = false,
+  doNotPlay,
 }: {
   request: RankedRequest
   size?: 'default' | 'display'
@@ -20,6 +21,7 @@ export function RequestRow({
   actions?: React.ReactNode
   showRequester?: boolean
   showPreEventTag?: boolean
+  doNotPlay?: { note: string | null }
 }) {
   const isDisplay = size === 'display'
 
@@ -48,6 +50,12 @@ export function RequestRow({
           <p className={isDisplay ? 'text-base text-muted-foreground' : 'text-xs text-muted-foreground'}>
             {request.voteCount} votes
           </p>
+          {doNotPlay && (
+            <p className="truncate text-xs">
+              <Badge variant="destructive">Do not play</Badge>
+              {doNotPlay.note && <span className="ml-2 text-muted-foreground">{doNotPlay.note}</span>}
+            </p>
+          )}
           {showRequester && request.requesterName && (
             <p className={isDisplay ? 'truncate text-base text-muted-foreground' : 'truncate text-xs text-muted-foreground'}>
               requested by {request.requesterName}

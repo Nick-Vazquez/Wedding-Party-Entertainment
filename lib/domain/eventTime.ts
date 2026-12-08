@@ -76,10 +76,28 @@ export function formatEventStart(startsAt: string, timeZone: string): string {
   }).format(new Date(startsAt))
 }
 
+// Date only, in the event's zone: for pages that must not reveal the start time.
+export function formatEventDate(startsAt: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(new Date(startsAt))
+}
+
 export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))
   const days = Math.floor(total / 86400)
   const hours = Math.floor(total / 3600) % 24
   const minutes = Math.floor(total / 60) % 60
   return `${days ? `${days}d ` : ''}${hours}h ${minutes}m ${total % 60}s`
+}
+
+// Minutes after midnight of the event local start, or null when the event has no start.
+export function localStartMinutes(startsAt: string | null, timeZone: string | null): number | null {
+  if (!startsAt || !timeZone || !isValidTimeZone(timeZone)) return null
+  const [h, m] = utcToZoned(startsAt, timeZone).time.split(':').map(Number)
+  return h * 60 + m
 }

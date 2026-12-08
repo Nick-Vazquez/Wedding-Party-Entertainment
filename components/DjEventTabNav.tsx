@@ -8,7 +8,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 export function DjEventTabNav({
   tabs,
 }: {
-  tabs: { key: string; label: string; href: string }[]
+  tabs: { key: string; label: string; href: string; dot?: boolean }[]
 }) {
   const pathname = usePathname()
   const active = tabs.find((t) => pathname.startsWith(t.href))?.key ?? tabs[0]?.key
@@ -23,7 +23,17 @@ export function DjEventTabNav({
     <Tabs value={active}>
       <TabsList ref={listRef} className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] group-data-horizontal/tabs:h-10">
         {tabs.map((t) => (
-          <TabsTrigger key={t.key} value={t.key} className="flex-none px-2.5" render={<Link href={t.href}>{t.label}</Link>} />
+          <TabsTrigger
+            key={t.key}
+            value={t.key}
+            className="flex-none px-2.5"
+            render={
+              <Link href={t.href}>
+                {t.label}
+                {t.dot && <span data-testid={`${t.key}-dot`} aria-hidden="true" className="ml-1.5 inline-block size-1.5 rounded-full bg-foreground" />}
+              </Link>
+            }
+          />
         ))}
       </TabsList>
     </Tabs>

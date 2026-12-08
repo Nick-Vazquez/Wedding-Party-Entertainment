@@ -1,6 +1,7 @@
 import { loadRankedRequests } from '@/lib/db/rankedRequests'
 import { getEventById } from '@/lib/db/events'
 import { createClient } from '@/lib/supabase/serverClient'
+import { listEventSongs } from '@/lib/db/eventSongs'
 import { redirect } from 'next/navigation'
 import QueueControl from './QueueControl'
 
@@ -22,6 +23,8 @@ export default async function RequestsPage({ params }: { params: Promise<{ event
 
   const { requests: rankedRequests } = await loadRankedRequests(await createClient(), eventId)
 
+  const doNotPlay = await listEventSongs(supabase, eventId, 'do_not_play')
+
   const { data: eventSettings } = await supabase
     .from('events')
     .select('spotify_queue_public')
@@ -33,6 +36,7 @@ export default async function RequestsPage({ params }: { params: Promise<{ event
       eventId={eventId}
       djUserId={userData.user.id}
       initialRequests={rankedRequests}
+      initialDoNotPlay={doNotPlay}
       spotifyQueuePublic={Boolean(eventSettings?.spotify_queue_public)}
     />
   )

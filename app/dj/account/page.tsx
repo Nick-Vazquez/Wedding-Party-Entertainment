@@ -1,7 +1,11 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { isUuid } from '@/lib/auth/djEventApi'
 import { createClient } from '@/lib/supabase/serverClient'
 import { getDjProfile, saveDjProfile } from '@/lib/db/djProfiles'
+import { listTemplates, renameTemplate, deleteTemplate } from '@/lib/db/planningTemplates'
+import { parseTemplates, type TemplateKind } from '@/lib/domain/planningTemplates'
+import { z } from 'zod'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
 import { parseBookingUrl, parseInstagramHandle } from '@/lib/domain/djProfile'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
@@ -15,6 +19,8 @@ export const instant = false
 const MAX_LOGO_BYTES = 4 * 1024 * 1024
 
 const errors: Record<string, string> = {
+  templateNotFound: 'That template no longer exists. Nothing was changed.',
+  templateName: 'Template names must be 1 to 80 characters. Nothing was saved.',
   url: 'Booking URL must start with http:// or https://. Nothing was saved.',
   handle: 'Instagram handle can only use letters, numbers, periods and underscores (30 max). Nothing was saved.',
 }
@@ -53,14 +59,54 @@ async function uploadLogoAction(formData: FormData) {
   redirect('/dj/account?saved=logo')
 }
 
+const templateKinds: { kind: TemplateKind; label: string }[] = [
+  { kind: 'run_of_show', label: 'Run of show' },
+  { kind: 'questionnaire', label: 'Questionnaire' },
+]
+
+async function renameTemplateAction(formData: FormData) {
+  'use server'
+  await requireDjUserId()
+  const name = String(formData.get('name') ?? '').trim()
+  if (name.length < 1 || name.length > 80) redirect('/dj/account?error=templateName')
+  const id = String(formData.get('id') ?? '')
+  if (!isUuid(id)) redirect('/dj/account?error=templateNotFound')
+  if (!(await renameTemplate(id, name))) redirect('/dj/account?error=templateNotFound')
+  redirect('/dj/account?saved=template')
+}
+
+async function deleteTemplateAction(formData: FormData) {
+  'use server'
+  await requireDjUserId()
+  const id = String(formData.get('id') ?? '')
+  if (!isUuid(id)) redirect('/dj/account?error=templateNotFound')
+  if (!(await deleteTemplate(id))) redirect('/dj/account?error=templateNotFound')
+  redirect('/dj/account?saved=templateDeleted')
+}
+
+const savedMessages: Record<string, string> = {
+  logo: 'Logo saved.',
+  template: 'Template renamed.',
+  templateDeleted: 'Template deleted.',
+}
+
 export default async function DjAccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; error?: string }>
+  searchParams: Promise<{ saved?: string; error?: string; confirmDelete?: string }>
 }) {
   const userId = await requireDjUserId()
   const profile = await getDjProfile(userId)
-  const { saved, error } = await searchParams
+  const { saved, error, confirmDelete } = await searchParams
+  // Names only: rename/delete must work even if a body no longer parses.
+  const templateGroups = await Promise.all(
+    templateKinds.map(async ({ kind, label }) => ({
+      kind,
+      label,
+      templates: parseTemplates(await listTemplates(kind), kind, z.unknown()),
+    }))
+  )
+  const hasTemplates = templateGroups.some((g) => g.templates.length > 0)
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
@@ -74,7 +120,7 @@ export default async function DjAccountPage({
       </p>
       {saved && (
         <Alert>
-          <AlertDescription>{saved === 'logo' ? 'Logo saved.' : 'Profile saved.'}</AlertDescription>
+          <AlertDescription>{savedMessages[saved] ?? 'Profile saved.'}</AlertDescription>
         </Alert>
       )}
       {error && errors[error] && (
@@ -119,6 +165,48 @@ export default async function DjAccountPage({
             <Input type="file" name="file" accept="image/png,image/jpeg,image/webp" required className="h-auto" />
             <Button type="submit" variant="outline">Upload logo</Button>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Templates</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {!hasTemplates && <p className="text-sm text-muted-foreground">No saved templates yet</p>}
+          {templateGroups
+            .filter((g) => g.templates.length > 0)
+            .map((g) => (
+              <section key={g.kind} aria-label={g.label} className="flex flex-col gap-2">
+                <h3 className="text-sm font-medium">{g.label}</h3>
+                {g.templates.map((t) => (
+                  <div key={t.id} className="flex flex-wrap items-center gap-2">
+                    <form action={renameTemplateAction} className="flex items-center gap-2">
+                      <input type="hidden" name="id" value={t.id ?? ''} />
+                      <Input name="name" defaultValue={t.name} aria-label="Template name" maxLength={80} required />
+                      <Button type="submit" variant="outline">Rename</Button>
+                    </form>
+                    {confirmDelete === t.id ? (
+                      <form action={deleteTemplateAction} className="flex items-center gap-2">
+                        <input type="hidden" name="id" value={t.id ?? ''} />
+                        <span className="text-sm">Delete this template?</span>
+                        <Button type="submit" variant="destructive">Confirm delete</Button>
+                        <Link href="/dj/account" className="text-sm text-muted-foreground hover:underline">
+                          Cancel
+                        </Link>
+                      </form>
+                    ) : (
+                      <Link
+                        href={`/dj/account?confirmDelete=${t.id}`}
+                        className="text-sm text-muted-foreground hover:underline"
+                      >
+                        Delete
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </section>
+            ))}
         </CardContent>
       </Card>
     </main>
