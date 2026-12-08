@@ -2,10 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { listEventSongs } from '@/lib/db/eventSongs'
 import { listRunOfShow } from '@/lib/db/runOfShow'
 import type { buildSongExport } from '@/lib/domain/songExport'
-import { songRefFromRequest } from '@/lib/domain/songRef'
-
-// song_requests has no length limits, unlike SongRef. Truncate rather than drop.
-const MAX_TEXT = 200
+import { songRefFromRequest, truncateSongText } from '@/lib/domain/songRef'
 
 export async function loadSongExportInput(
   supabase: SupabaseClient,
@@ -28,8 +25,9 @@ export async function loadSongExportInput(
     song: songRefFromRequest({
       spotifyTrackId: r.spotify_track_id,
       isrc: r.isrc,
-      title: r.title.slice(0, MAX_TEXT),
-      artist: r.artist.slice(0, MAX_TEXT),
+      // song_requests has no length limits, unlike SongRef. Truncate rather than drop.
+      title: truncateSongText(r.title),
+      artist: truncateSongText(r.artist),
       albumArtUrl: r.album_art_url,
     }),
     votes: r.request_votes.length,

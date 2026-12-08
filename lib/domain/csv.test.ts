@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { csvCell, csvFileName, toCsv } from './csv'
 import type { ExportRow } from './songExport'
 
-const HEADER = '﻿section,order,moment,planned_time,title,artist,isrc,note,source\r\n'
+const HEADER = '\uFEFFsection,order,moment,planned_time,title,artist,isrc,note,source\r\n'
 
 describe('csvCell', () => {
   it('quotes commas, quotes and line breaks (RFC 4180)', () => {
@@ -10,12 +10,13 @@ describe('csvCell', () => {
     expect(csvCell('a\rb')).toBe('"a\rb"')
   })
 
-  it.each(['=SUM(A1)', '+1', '-', '@cmd', '\tx'])('prefixes formula trigger %j', (value) => {
+  it.each(['=SUM(A1)', '+1', '-', '@cmd', '\tx', '＝1', '＋1', '－1', '＠cmd'])('prefixes formula trigger %j', (value) => {
     expect(csvCell(value)).toBe(`'${value}`)
   })
 
   it('prefixes before quoting', () => {
     expect(csvCell('\rx')).toBe(`"'\rx"`)
+    expect(csvCell('\n=1')).toBe(`"'\n=1"`)
     expect(csvCell('=HYPERLINK("u","l")')).toBe(`"'=HYPERLINK(""u"",""l"")"`)
   })
 

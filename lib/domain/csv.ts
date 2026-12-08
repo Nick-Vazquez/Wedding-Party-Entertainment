@@ -5,7 +5,7 @@ const HEADER = ['section', 'order', 'moment', 'planned_time', 'title', 'artist',
 export function csvCell(value: string | number | null): string {
   let cell = value === null ? '' : String(value)
   // Spreadsheets run these as formulas, and titles and notes come from guests and couples.
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`
+  if (/^[=+\-@＝＋－＠\t\r\n]/.test(cell)) cell = `'${cell}`
   return /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell
 }
 
@@ -25,7 +25,7 @@ export function toCsv(rows: ExportRow[]): string {
     ]),
   ]
   // The BOM makes Excel read the file as UTF-8.
-  return '﻿' + lines.map((line) => line.map(csvCell).join(',') + '\r\n').join('')
+  return '\uFEFF' + lines.map((line) => line.map(csvCell).join(',') + '\r\n').join('')
 }
 
 // For Content-Disposition: `ascii` goes in filename="…", `utf8` (already

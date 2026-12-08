@@ -18,5 +18,5 @@ export async function authorizeDjEvent(eventId: string) {
   if (!event || event.djUserId !== userData.user.id) {
     return { response: Response.json({ error: 'NOT_FOUND' }, { status: 404 }) } as const
   }
-  return { supabase } as const
+  return { supabase, event } as const
 }
