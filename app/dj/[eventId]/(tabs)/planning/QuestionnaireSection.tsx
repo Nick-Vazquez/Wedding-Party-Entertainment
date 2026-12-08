@@ -11,6 +11,7 @@ import { useUrlSelection } from '@/components/patterns/useUrlSelection'
 import { arrayMove } from '@dnd-kit/sortable'
 import type { Answers, Question } from '@/lib/domain/questionnaire'
 import { useChangesRail } from './ChangesPanel'
+import { QUESTION_PARAM } from './rowParams'
 import { PlanLinkControls } from './PlanLinkControls'
 import { QuestionEditor, TYPE_LABELS, type MomentOption } from './QuestionEditor'
 import { QuestionList } from './QuestionList'
@@ -84,7 +85,7 @@ export function QuestionnaireSection(props: Props) {
   const [intro, setIntro] = React.useState(props.initialIntro)
   const [questions, setQuestions] = React.useState(props.initialQuestions)
   // S7: the open question is URL state (?question=), replaced, never pushed.
-  const [questionParam, setQuestionParam] = useUrlSelection('question')
+  const [questionParam, setQuestionParam] = useUrlSelection(QUESTION_PARAM)
   const rail = useChangesRail()
   const [newType, setNewType] = React.useState<Question['type']>('short_text')
   const [panel, setPanel] = React.useState<'template' | 'save' | null>(null)
@@ -186,7 +187,7 @@ export function QuestionnaireSection(props: Props) {
 
   function remove(id: string) {
     update({ questions: latest.current.questions.filter((q) => q.id !== id) })
-    if (new URLSearchParams(window.location.search).get('question') === id) setQuestionParam(null)
+    if (new URLSearchParams(window.location.search).get(QUESTION_PARAM) === id) setQuestionParam(null)
     save()
   }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { Suspense, type ReactNode } from 'react'
 import { SubTabs } from '@/components/patterns/SubTabs'
 import { TargetHighlightProvider } from '@/components/patterns/TargetHighlight'
 import { PLANNING_TABS } from '@/lib/domain/planningTargets'
@@ -28,7 +28,10 @@ export function PlanningShell({
       <ChangesProvider eventId={eventId} changes={changes}>
         <main className="flex flex-col gap-4">
           <SubTabs label="Planning" items={tabs} />
-          <ChangesBanner />
+          {/* ChangesBanner reads the row params (useSearchParams). */}
+          <Suspense>
+            <ChangesBanner />
+          </Suspense>
           {children}
         </main>
       </ChangesProvider>

@@ -7,11 +7,13 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { BoundedList } from '@/components/patterns/BoundedList'
 import { RowEditor } from '@/components/patterns/RowEditor'
 import { useHighlightControls } from '@/components/patterns/TargetHighlight'
+import { useUrlSelection } from '@/components/patterns/useUrlSelection'
 import { formatAnswer } from '@/lib/domain/answerFormat'
 import { PLANNING_TABS, type ChangeTarget, type PlanningTab } from '@/lib/domain/planningTargets'
 import type { Answer } from '@/lib/domain/questionnaire'
 import type { ApplyResult, DismissResult } from '@/lib/db/questionnaireApply'
 import { cn } from '@/lib/utils'
+import { ITEM_PARAM, QUESTION_PARAM } from './rowParams'
 
 export type PanelChange = {
   questionId: string
@@ -278,16 +280,38 @@ export function useChangesRail(): React.ReactNode {
 export function ChangesBanner() {
   const { changes } = useChanges()
   const [open, setOpen] = React.useState(false)
+  const [itemParam, setItemParam] = useUrlSelection(ITEM_PARAM)
+  const [questionParam, setQuestionParam] = useUrlSelection(QUESTION_PARAM)
   const n = changes.length
+
+  // S5: one right-edge surface at a time. A row opening while Review is open closes
+  // Review. Only the moment a row opens counts: right after openReview clears the
+  // params, a render can still see the old value, and that mustn't close Review again.
+  const rowOpen = itemParam !== null || questionParam !== null
+  const [rowWasOpen, setRowWasOpen] = React.useState(rowOpen)
+  if (rowOpen !== rowWasOpen) {
+    setRowWasOpen(rowOpen)
+    if (rowOpen && open) setOpen(false)
+  }
+
   // Everything handled: close, so the next batch doesn't reopen the sheet by itself.
   if (n === 0 && open) setOpen(false)
   if (n === 0) return null
+
+  // Opening Review closes the row editor. Both Planning editors autosave on blur
+  // (D-41), so blurring the focused field first commits it and nothing needs confirming.
+  const openReview = () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setItemParam(null)
+    setQuestionParam(null)
+    setOpen(true)
+  }
 
   return (
     <>
       <div className="flex items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm xl:hidden">
         <span>{plural(n)} from the couple</span>
-        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+        <Button type="button" size="sm" variant="outline" onClick={openReview}>
           Review
         </Button>
       </div>

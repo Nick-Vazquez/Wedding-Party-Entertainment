@@ -161,6 +161,42 @@ test('wide: the rail counts changes, highlights the target, yields to the editor
   })
 })
 
+test.describe('desktop', () => {
+  test.use({ viewport: { width: 1100, height: 800 } })
+
+  test('one right-edge surface: Review closes the row editor, and opening a row closes Review (S5)', async ({
+    page,
+    seededEvent,
+  }) => {
+    const { eventId } = seededEvent
+    await seedQuestionnaire(eventId)
+    await seedRunOfShowItem(eventId, 'First dance', { position: 0, momentKey: 'first_dance' })
+    await seedRunOfShowItem(eventId, 'Dinner', { position: 1 })
+    await setQuestionnaireAnswers(eventId, { first_dance_song: { song: PERFECT, note: '' } })
+    await loginAsDj(page, seededEvent.djEmail)
+    await page.goto(`/dj/${eventId}/planning/run-of-show`)
+
+    const panels = page.locator('[data-slot="row-editor-panel"]')
+    const rowEditor = page.getByRole('dialog', { name: 'Dinner' })
+    const review = page.getByRole('dialog', { name: 'Changes from the couple (1)' })
+
+    await ros(page, 'Dinner').getByRole('button', { name: 'Edit Dinner' }).click()
+    await expect(rowEditor).toBeVisible()
+    await expect(page).toHaveURL(/\?item=/)
+
+    await page.getByRole('button', { name: 'Review' }).click()
+    await expect(review).toBeVisible()
+    await expect(rowEditor).toHaveCount(0)
+    await expect(page).not.toHaveURL(/item=/)
+    await expect(panels).toHaveCount(1)
+
+    await ros(page, 'Dinner').getByRole('button', { name: 'Edit Dinner' }).click()
+    await expect(rowEditor).toBeVisible()
+    await expect(review).toHaveCount(0)
+    await expect(panels).toHaveCount(1)
+  })
+})
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 

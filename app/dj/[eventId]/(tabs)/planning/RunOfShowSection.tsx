@@ -22,6 +22,7 @@ import { findConflicts, type Conflict, type RunOfShowItem } from '@/lib/domain/r
 import { INSERTABLE_MOMENTS } from '@/lib/domain/runOfShowTemplates'
 import { PlanningHeaderForm, type PlanningEdit } from './PlanningHeaderForm'
 import { useChangesRail } from './ChangesPanel'
+import { ITEM_PARAM } from './rowParams'
 import { RunOfShowItemEditor, type ItemPatch } from './RunOfShowItemEditor'
 import { RunOfShowRow } from './RunOfShowRow'
 
@@ -70,7 +71,7 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
   const [planning, setPlanning] = React.useState(initialPlanning)
   const [clamped, setClamped] = React.useState<Set<string>>(new Set())
   // S7: the open item is URL state (?item=), replaced, never pushed.
-  const [itemParam, setItemParam] = useUrlSelection('item')
+  const [itemParam, setItemParam] = useUrlSelection(ITEM_PARAM)
   const rail = useChangesRail()
   const [blank, setBlank] = React.useState(false)
   const [panel, setPanel] = React.useState<'moment' | 'template' | 'save' | null>(null)
@@ -233,7 +234,7 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     const res = await tracked('DELETE', `${base}/run-of-show/${id}`)
     if (!res.ok) return setError('Could not delete the item.')
     setItems((prev) => prev.filter((i) => i.id !== id))
-    if (new URLSearchParams(window.location.search).get('item') === id) setItemParam(null)
+    if (new URLSearchParams(window.location.search).get(ITEM_PARAM) === id) setItemParam(null)
   }
 
   async function applyTemplate(template: string, replace: boolean) {
