@@ -23,6 +23,7 @@
 - A cell starting with `=`, `+`, `-` or `@` gets a leading `'`.
 - Spotify scopes become `user-read-playback-state user-modify-playback-state playlist-modify-private`.
 - Playlist name: `<event name> — Run of show`, private, newly created on each export.
+- Playlist items go to `/v1/playlists/{id}/items`, never `/tracks`.
 - The reconnect copy is exactly "Reconnect Spotify to export playlists."
 
 ## Review Focus
@@ -35,6 +36,21 @@
 
 ---
 
+### Task 0: Spotify OAuth `state` hardening
+
+**Files:**
+- Create: `lib/domain/oauthState.ts`, `lib/domain/oauthState.test.ts`
+- Modify: `app/dj/spotify/connect/route.ts`, `app/dj/spotify/callback/route.ts`
+
+**Interfaces:**
+- Produces: `generateOAuthState(): string` (32 random bytes, base64url) and `statesMatch(cookie: string | undefined, param: string | null): boolean` (false when either is missing; constant-time compare).
+
+- [ ] **Step 1: Write failing tests:** two states differ; match is true only for identical non-empty values; missing cookie or param is false.
+- [ ] **Step 2:** Run them. Expected: FAIL.
+- [ ] **Step 3:** Connect sets cookie `spotify_oauth_state` (httpOnly, sameSite lax, secure in production, path `/dj/spotify`, maxAge 600) and sends the same value as `state`. Callback requires a signed-in user, checks the cookie against `state`, deletes the cookie, and saves tokens for the session user's ID. A mismatch redirects to `/dj?spotify=error&reason=bad_state` without calling Spotify.
+- [ ] **Step 4:** Unit tests pass, plus an e2e: a callback with a forged `state` redirects with `reason=bad_state` and writes no token row.
+- [ ] **Step 5:** Commit `fix: verify Spotify OAuth state against a cookie`.
+
 ### Task 1: Export list assembly
 
 **Files:**
@@ -42,7 +58,7 @@
 - Test: `lib/domain/songExport.test.ts`
 
 **Interfaces:**
-- Consumes: `RunOfShowItem`, `EventSong`, `SongRef`, `songRefFromRequest`, `sameSong`, `formatPlannedMinutes`.
+- Consumes: `RunOfShowItem`, `EventSong`, `SongRef`, `songRefFromRequest`, `formatPlannedMinutes`. Not `sameSong` (see the spec: it merges remixes and live versions).
 - Produces:
   - `type ExportSection = 'run_of_show' | 'must_play' | 'requests' | 'do_not_play'`
   - `type ExportRow = { section: ExportSection; order: number; moment: string | null; plannedTime: string | null; song: SongRef; note: string | null; source: 'dj' | 'client' | 'guest' }`
@@ -52,7 +68,8 @@
 - [ ] **Step 1: Write failing tests.**
   - The sections come out in the order above.
   - Items without a song are skipped.
-  - A must-play song that `sameSong`-matches a run-of-show song is dropped, keeping the first.
+  - A must-play song with the same ISRC (any case), the same provider track ID, or identical title and artist (ignoring case and spacing) as a run-of-show song is dropped, keeping the first.
+  - "Song", "Song (David Guetta Remix)", "Song - Acoustic" and "Song (Live)" with different ISRCs and track IDs are all kept.
   - Requests are sorted by votes descending, then `requestedAt`.
   - Do-not-play rows keep their order but are excluded by `playlistSongs`.
   - `order` restarts at 1 in each section.
@@ -108,7 +125,7 @@
 
 - [ ] **Step 1: Write failing tests** with a fetch stub.
   - It creates the playlist with `POST /v1/me/playlists` and `{ name, public: false }`.
-  - It adds 150 songs in two calls (100 and 50).
+  - It adds 150 songs in two calls (100 and 50) to `POST /v1/playlists/{id}/items` with `{ uris }`.
   - Songs without `provider === 'spotify'` and a `providerTrackId` come back in `skipped`.
   - A 403 or 401 gives `{ status: 'reconnect' }`, and a 500 gives `{ status: 'failed' }`.
   - `hasPlaylistScope(null)` is false; `hasPlaylistScope(['playlist-modify-private'])` is true.
