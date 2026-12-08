@@ -90,6 +90,10 @@ export async function teardownEvent(seeded: { eventId: string; djUserId: string 
   const { error: eventError } = await supabase.from('events').delete().eq('id', seeded.eventId)
   if (eventError) throw eventError
 
+  // Also references the user without ON DELETE.
+  const { error: tokenError } = await supabase.from('dj_spotify_tokens').delete().eq('dj_user_id', seeded.djUserId)
+  if (tokenError) throw tokenError
+
   const { error: userError } = await supabase.auth.admin.deleteUser(seeded.djUserId)
   if (userError) throw userError
 }
@@ -358,6 +362,19 @@ export async function spotifyTokenRowCount(djUserId: string): Promise<number> {
   const { data, error } = await serviceClient().from('dj_spotify_tokens').select('dj_user_id').eq('dj_user_id', djUserId)
   if (error) throw error
   return data.length
+}
+
+export async function seedSpotifyConnection(djUserId: string, scope: string | null): Promise<void> {
+  const { error } = await serviceClient()
+    .from('dj_spotify_tokens')
+    .insert({
+      dj_user_id: djUserId,
+      access_token: 'e2e-access',
+      refresh_token: 'e2e-refresh',
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      scope,
+    })
+  if (error) throw error
 }
 
 export async function seedPreEventRequest(
