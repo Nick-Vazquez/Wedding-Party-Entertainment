@@ -97,7 +97,7 @@ test("planning songs: another DJ's song is untouchable, own song deletable, bad 
 test('queue flags a pending request that matches do-not-play, refreshed on focus', async ({ page, seededEvent }) => {
   await seedSongRequest(seededEvent.eventId, { id: 'dnp-track', title: 'Shout', artist: 'Tears for Fears' })
   await loginAsDj(page, seededEvent.djEmail)
-  await page.goto(`/dj/${seededEvent.eventId}/requests`)
+  await page.goto(`/dj/${seededEvent.eventId}/song-requests`)
   await expect(page.getByText('Shout — Tears for Fears')).toBeVisible()
   await expect(page.getByText('Do not play')).toHaveCount(0)
 

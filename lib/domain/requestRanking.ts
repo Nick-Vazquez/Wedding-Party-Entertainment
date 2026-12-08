@@ -54,3 +54,19 @@ export function rankRequests(
     return { requestId: entry.requestId, voteCount: entry.voteCount, rank }
   })
 }
+
+// Drops one request from an already ranked list and re-ranks the rest the same
+// way rankRequests does, so an optimistic accept/reject doesn't leave a rank gap.
+export function withoutRequest(requests: RankedRequest[], requestId: string): RankedRequest[] {
+  let rank = 0
+  let previousVoteCount: number | null = null
+  return requests
+    .filter((r) => r.id !== requestId)
+    .map((r, index) => {
+      if (r.voteCount !== previousVoteCount) {
+        rank = index + 1
+        previousVoteCount = r.voteCount
+      }
+      return r.rank === rank ? r : { ...r, rank }
+    })
+}

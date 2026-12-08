@@ -130,7 +130,7 @@ test('a reseated guest takes their vote along on reload, and closed questions re
   expect(await send({ questionId: '22222222-2222-4222-8222-222222222222' })).toBe(409)
   await setSessionStatus(session.id, 'revealed')
   expect(await send({})).toBe(409)
-  // D3 (0058): a revealed question stays closed even if the session runs it again.
+  // D3 (0059): a revealed question stays closed even if the session runs it again.
   await setQuestionRevealed(question.id)
   await setSessionStatus(session.id, 'running')
   expect(await send({})).toBe(409)

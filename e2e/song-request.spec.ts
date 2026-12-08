@@ -8,7 +8,7 @@ import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
-import { seedGuest, type SeededEvent } from './helpers/seed'
+import { seedGuest, seedSongRequest, type SeededEvent } from './helpers/seed'
 import { waitForMagicLink } from './helpers/mailpit'
 
 function uniqueTrack(label: string) {
@@ -129,7 +129,7 @@ test('linked, freeform and anonymous requests, a second voter, and the names tog
 
   const dj = await openGuest(browser, seededEvent)
   await loginAsDj(dj.page, seededEvent)
-  await dj.page.goto(`/dj/${seededEvent.eventId}/requests`)
+  await dj.page.goto(`/dj/${seededEvent.eventId}/song-requests`)
   await expect(requestCard(dj.page, linkedTrack.title).getByText('requested by Sarah Connor')).toBeVisible()
   await expect(requestCard(dj.page, freeTrack.title).getByText('requested by Dave')).toBeVisible()
   await expect(requestCard(dj.page, anonTrack.title)).toBeVisible()
@@ -149,10 +149,19 @@ test('linked, freeform and anonymous requests, a second voter, and the names tog
     await expect(requestCard(page, freeTrack.title).getByText('requested by Dave')).toBeVisible()
   }
 
-  // Rejected requests leave the pending list over Realtime.
-  await dj.page.goto(`/dj/${seededEvent.eventId}/requests`)
+  // Rejecting happens in place on the tab, and the request leaves guest lists over Realtime.
+  await dj.page.getByRole('navigation', { name: 'Event sections' }).getByRole('link', { name: 'Song Requests' }).click()
+  const songRequestsUrl = `/dj/${seededEvent.eventId}/song-requests`
+  await expect(dj.page).toHaveURL(new RegExp(`${songRequestsUrl}$`))
   await requestCard(dj.page, anonTrack.title).getByRole('button', { name: 'Reject' }).click()
+  await expect(requestCard(dj.page, anonTrack.title)).toHaveCount(0)
+  await expect(dj.page).toHaveURL(new RegExp(`${songRequestsUrl}$`))
+  await expect(requestCard(dj.page, linkedTrack.title)).toBeVisible()
   await expect(requestCard(anon.page, anonTrack.title).filter({ hasText: 'votes' })).toHaveCount(0)
+  // Stays rejected after a reload, i.e. the server action persisted it.
+  await dj.page.reload()
+  await expect(requestCard(dj.page, linkedTrack.title)).toBeVisible()
+  await expect(requestCard(dj.page, anonTrack.title)).toHaveCount(0)
 
   for (const { context } of [linked, free, anon, display, dj]) await context.close()
 })
@@ -220,4 +229,15 @@ test('voting twice from the same device only counts once', async ({ page, seeded
 
   await page.goto(`/requests/${seededEvent.joinCode}`)
   await expect(requestCard(page, track.title).getByText('2 votes', { exact: true })).toBeVisible()
+})
+
+test('a failed accept puts the request back in place with its reason', async ({ page, seededEvent }) => {
+  // The seeded DJ has never connected Spotify, so accepting can't queue the track.
+  await seedSongRequest(seededEvent.eventId, { id: `t-accept-${randomUUID()}`, title: 'Accept me', artist: 'A' })
+  await loginAsDj(page, seededEvent)
+  await page.goto(`/dj/${seededEvent.eventId}/song-requests`)
+
+  await requestCard(page, 'Accept me').getByRole('button', { name: 'Accept' }).click()
+  await expect(requestCard(page, 'Accept me').getByRole('link', { name: 'Reconnect Spotify' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/dj/${seededEvent.eventId}/song-requests$`))
 })

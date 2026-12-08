@@ -94,7 +94,7 @@ test('ending switches open pages, shows the recap and refuses new input; reopeni
   expect(refusedRequest.status()).toBe(409)
   const refusedVote = await page.request.post(`/api/requests/${pendingId}/vote`, { data: { voterId } })
   expect(refusedVote.status()).toBe(409)
-  // The session is still running and (0058) the question must be unrevealed, so only
+  // The session is still running and (0059) the question must be unrevealed, so only
   // the end can refuse this.
   await setQuestionRevealed(question.id, false)
   const refusedAnswer = await page.request.post('/api/answers', { data: { ...answer, voterId: randomUUID() } })

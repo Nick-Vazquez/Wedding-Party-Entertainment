@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DjFooter } from '@/components/DjFooter'
 import type { PlanPage } from '@/lib/domain/planPage'
-import { missingRequired, type Answer, type Answers, type Question } from '@/lib/domain/questionnaire'
+import { missingRequired, shortTextMax, type Answer, type Answers, type Question } from '@/lib/domain/questionnaire'
 import type { AnnouncedPerson } from '@/lib/domain/runOfShow'
 import type { SongRef } from '@/lib/domain/songRef'
 import { ChoiceInput } from './inputs/ChoiceInput'
@@ -379,7 +379,7 @@ function QuestionInput({
         <TextInput
           labelledBy={labelledBy}
           multiline={q.type === 'long_text'}
-          maxLength={q.type === 'long_text' ? 4000 : q.target === 'couple_introduction' ? 200 : 500}
+          maxLength={q.type === 'long_text' ? 4000 : shortTextMax(q.target)}
           value={typeof answer === 'string' ? answer : ''}
           onChange={onChange}
         />

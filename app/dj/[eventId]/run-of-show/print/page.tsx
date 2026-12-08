@@ -85,8 +85,14 @@ export default async function RunOfShowPrintPage({
         {date && <p>{date}</p>}
         {sheet.couple.length > 0 && <p>Couple: {sheet.couple.join(' & ')}</p>}
         {sheet.introduction && <p>Introduction: {sheet.introduction}</p>}
-        {sheet.venueAndContacts && <p className="whitespace-pre-line">{sheet.venueAndContacts}</p>}
+        {(sheet.venue.name || sheet.venue.address) && (
+          <p>Venue: {[sheet.venue.name, sheet.venue.address].filter(Boolean).join(', ')}</p>
+        )}
+        {(sheet.contact.name || sheet.contact.phone) && (
+          <p>Contact: {[sheet.contact.name, sheet.contact.phone].filter(Boolean).join(', ')}</p>
+        )}
         {sheet.hardStop && <p>Hard stop: {sheet.hardStop}</p>}
+        {sheet.notes && <p className="whitespace-pre-line">Notes: {sheet.notes}</p>}
         <p className="text-xs text-muted-foreground">
           {business && <>{business}. </>}
           {updated && <>Last updated {updated}</>}

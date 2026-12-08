@@ -314,7 +314,7 @@ The brief listed Dismiss as an existing action; only Apply existed. `POST /api/d
 - Both update with a guard on the state they read (`status` and `current_question_id`). A zero-row update, from RLS or because a double tap or second tab moved the session first, is a 409. Missing session 404, bad input 400. Both return the new `{ status, currentQuestionId }`, which the page applies straight away, so a quick second tap doesn't hit the guard before the realtime update lands.
 - `POST /reveal` stays for the e2e helpers (recap, your-night) and now shares `markRevealed`.
 
-### D-47. 0058: votes on a revealed question are refused (D3)
+### D-47. 0059 (written as 0058, renumbered on merge): votes on a revealed question are refused (D3)
 
 `cast_answer_vote` is copied from 0047 (its latest definition) with one added condition, `questions.revealed_at is null`. `create or replace` keeps the 0028 grants. Locally, `supabase migration up` refused because the shared DB has another branch's 0056–0057 in its history, so the SQL was applied with `docker exec … psql` against the local container. That means 0058 isn't recorded in `supabase_migrations.schema_migrations` there. The recap e2e voted on a revealed question after setting the session back to `running`; it now clears `revealed_at` first, because that vote is the point of D3.
 
@@ -365,3 +365,11 @@ Added `--success` / `--success-foreground` beside `--destructive` and mapped to 
 - The "Unassigned" filter keeps Wave 1B's semantics (`tableId` null), while the unassigned *count* also includes guests pointing at an unknown table. They only differ for dangling ids, which deletes don't leave behind (D-19).
 - The live summary line under the heading is always mounted (an empty live region is needed for announcements), so the header has a 4px gap even when it's empty.
 
+
+## Merge with main (2026-12-08)
+
+### D-56. Merging main: migration renumber and the Song Requests tab
+
+- **Migration renumbered.** `main` added `0058_planning_venue_contact_notes.sql` (#12), so this branch's vote migration is now `0059_vote_rejects_revealed_question.sql`. Its content is unchanged. Locally it was applied by hand under the old number (D-47), so record or reapply it after pulling main's 0058.
+- **Song Requests tab.** `main` (#9) moved request management onto this tab (`QueueControl`) and deleted `/dj/[eventId]/requests`. The tab now shows the queue first, then the Requester names card from D-31. The tab is a full workspace now, not just a link, so the `max-w-3xl` cap from D-34 is dropped and it uses full content width, as D-30 says for list pages.
+- **Questionnaire apply.** `lib/db/questionnaireApply.ts` keeps both sides: main's contact-fill validation (`isValidPhone`, `InvalidInputError`) and this branch's `recordSeen` and dismiss.

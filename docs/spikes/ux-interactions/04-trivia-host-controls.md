@@ -3,7 +3,7 @@
 **Raised:** 2026-12-07, bug triage [02](../bug-triage-dec-7/02-trivia-host-navigation.md) and [04](../bug-triage-dec-7/04-trivia-answered-table-avatars.md)
 **Status:** Decided 2026-12-08 (made autonomously during implementation; see the implementation log, D-38)
 **Standards recorded:** S15 (one state-labelled primary action), S16 (live status uses a non-colour cue)
-**Implemented:** 2026-12-08, Wave 2B (implementation log D-46 to D-51). Transitions in `lib/domain/session.ts`, `POST /api/sessions/[id]/advance` (primary step, server-decided) and `POST /api/sessions/[id]/goto`, migration `0058_vote_rejects_revealed_question.sql`, tally helper `lib/domain/answeredTally.ts`.
+**Implemented:** 2026-12-08, Wave 2B (implementation log D-46 to D-51). Transitions in `lib/domain/session.ts`, `POST /api/sessions/[id]/advance` (primary step, server-decided) and `POST /api/sessions/[id]/goto`, migration `0059_vote_rejects_revealed_question.sql`, tally helper `lib/domain/answeredTally.ts`.
 
 ## Gripe
 
