@@ -1,6 +1,6 @@
 import { getSpotifyEnv } from './env'
 
-const SCOPES = 'user-read-playback-state user-modify-playback-state'
+const SCOPES = 'user-read-playback-state user-modify-playback-state playlist-modify-private'
 
 export function buildAuthorizeUrl(state: string): string {
   const { clientId, redirectUri } = getSpotifyEnv()
@@ -31,6 +31,7 @@ export async function exchangeCodeForTokens(code: string, fetchImpl: typeof fetc
     accessToken: data.access_token as string,
     refreshToken: data.refresh_token as string,
     expiresAt: new Date(Date.now() + data.expires_in * 1000).toISOString(),
+    scope: (data.scope ?? null) as string | null,
   }
 }
 
@@ -47,5 +48,9 @@ export async function refreshAccessToken(refreshToken: string, fetchImpl: typeof
   })
   if (!response.ok) throw new Error(`Spotify token refresh failed: ${response.status}`)
   const data = await response.json()
-  return { accessToken: data.access_token as string, expiresAt: new Date(Date.now() + data.expires_in * 1000).toISOString() }
+  return {
+    accessToken: data.access_token as string,
+    expiresAt: new Date(Date.now() + data.expires_in * 1000).toISOString(),
+    scope: (data.scope ?? null) as string | null,
+  }
 }
