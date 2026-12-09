@@ -109,7 +109,7 @@
 ### Task 3: Spotify scope tracking and `PlaylistExporter`
 
 **Files:**
-- Create: `supabase/migrations/0056_spotify_token_scope.sql` (`alter table dj_spotify_tokens add column scope text`)
+- Create: `supabase/migrations/0060_spotify_token_scope.sql` (`alter table dj_spotify_tokens add column scope text`)
 - Create: `lib/domain/playlistExporter.ts`
 - Create: `lib/spotify/playlist.ts`, `lib/spotify/playlist.test.ts`
 - Modify: `lib/spotify/oauth.ts` (`SCOPES`; return `scope` from the token exchange and the refresh)
@@ -168,4 +168,4 @@
 
 - [ ] `npm run test`, `npm run lint`, `npm run build` and `npm run test:e2e` all pass.
 - [ ] Manual: with a connected DJ who reconnected with the new scope, create a playlist and confirm it's private, in section order, and lists skipped free-text songs.
-- [ ] Deploy note: apply `0056` before deploying. Existing DJs see the reconnect prompt only when exporting.
+- [ ] Deploy note: apply `0060` and `0061` before deploying. Existing DJs see the reconnect prompt only when exporting.
