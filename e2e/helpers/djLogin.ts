@@ -1,17 +1,12 @@
 import { expect, type Page } from '@playwright/test'
-import { waitForMagicLink } from './mailpit'
+import { E2E_DJ_PASSWORD } from './seed'
 
-const MAILPIT_URL = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324'
-
+// Password sign-in for seeded DJs: no mailpit round trip, so no OTP races between
+// parallel specs. e2e/dj-login.spec.ts still covers the code and magic-link paths.
 export async function loginAsDj(page: Page, email: string): Promise<void> {
   await page.goto('/dj/login')
-  await page.getByPlaceholder('you@example.com').fill(email)
-  await page.getByRole('button', { name: 'Send magic link' }).click()
-  // Same race as e2e/dj-login.spec.ts: wait for the server action's fetch to
-  // settle before polling mailpit, or the one-time-token row may not be committed yet.
-  await page.waitForLoadState('networkidle')
-
-  const magicLink = await waitForMagicLink({ baseUrl: MAILPIT_URL, email })
-  await page.goto(magicLink)
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(E2E_DJ_PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/dj$/)
 }

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
 import { seedGuest, seedSongRequest, type SeededEvent } from './helpers/seed'
-import { waitForMagicLink } from './helpers/mailpit'
+import { loginAsDj as loginWithPassword } from './helpers/djLogin'
 
 function uniqueTrack(label: string) {
   return {
@@ -64,17 +64,7 @@ async function requestViaUi(page: Page, track: ReturnType<typeof uniqueTrack>) {
 }
 
 async function loginAsDj(page: Page, event: SeededEvent) {
-  const email = await djEmailFor(event.djUserId)
-  await page.goto('/dj/login')
-  await page.getByPlaceholder('you@example.com').fill(email)
-  await page.getByRole('button', { name: 'Send magic link' }).click()
-  await page.waitForLoadState('networkidle')
-  const magicLink = await waitForMagicLink({
-    baseUrl: process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324',
-    email,
-  })
-  await page.goto(magicLink)
-  await expect(page).toHaveURL(/\/dj$/)
+  await loginWithPassword(page, await djEmailFor(event.djUserId))
 }
 
 function postRequest(page: Page, event: SeededEvent, track: object, requester?: object, voterId = randomUUID()) {

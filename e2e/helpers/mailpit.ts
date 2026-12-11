@@ -16,12 +16,26 @@ export function extractMagicLink(rawBody: string): string {
   return url
 }
 
-export async function waitForMagicLink(opts: {
+export function extractSignInCode(rawBody: string): string {
+  const match = rawBody.match(/(?<![\d])\d{6}(?![\d])/)
+  if (!match) throw new Error('no sign-in code found in email body')
+  return match[0]
+}
+
+export async function waitForSignInCode(opts: { baseUrl: string; email: string; timeoutMs?: number; intervalMs?: number }): Promise<string> {
+  return waitForEmail(opts, extractSignInCode)
+}
+
+export async function waitForMagicLink(opts: { baseUrl: string; email: string; timeoutMs?: number; intervalMs?: number }): Promise<string> {
+  return retargetToBaseUrl(await waitForEmail(opts, extractMagicLink))
+}
+
+async function waitForEmail<T>(opts: {
   baseUrl: string
   email: string
   timeoutMs?: number
   intervalMs?: number
-}): Promise<string> {
+}, extract: (body: string) => T): Promise<T> {
   const timeoutMs = opts.timeoutMs ?? 10000
   const intervalMs = opts.intervalMs ?? 500
   const start = Date.now()
@@ -59,8 +73,7 @@ export async function waitForMagicLink(opts: {
       }
 
       const messageData = (await messageRes.json()) as { Text: string }
-      const link = extractMagicLink(messageData.Text)
-      return await retargetToBaseUrl(link)
+      return extract(messageData.Text)
     } catch (err) {
       // Network errors (unreachable baseUrl) or no-magic-link-yet - track and retry
       lastError = err
@@ -69,7 +82,7 @@ export async function waitForMagicLink(opts: {
     }
   }
 
-  throw new Error(`timed out waiting for magic link email to ${opts.email}`, { cause: lastError })
+  throw new Error(`timed out waiting for sign-in email to ${opts.email}`, { cause: lastError })
 }
 
 // GoTrue only redirects to allow-listed URLs (config.jsonc: port 3000), so against a

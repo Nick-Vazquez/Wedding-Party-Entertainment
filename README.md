@@ -76,7 +76,7 @@ SPOTIFY_REDIRECT_URI=http://127.0.0.1:3000/dj/spotify/callback
 # Falls back to Vercel's production URL, then http://localhost:$PORT.
 SITE_URL=
 
-# Optional: only for `npm run seed:event`
+# Optional: only for `npm run seed:event` and `npm run demo:user`
 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 ```
 
@@ -86,7 +86,7 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 npm run dev
 ```
 
-Open http://127.0.0.1:3000/dj/login and sign in with any email. The local stack doesn't send real email: open the magic link from Mailpit at http://127.0.0.1:54324.
+Open http://127.0.0.1:3000/dj/login and sign in with any email. The local stack doesn't send real email: get the code (or the link) from Mailpit at http://127.0.0.1:54324. Once signed in, you can set a password under Business profile.
 
 > Use `127.0.0.1`, not `localhost`. Supabase Auth redirects only to the URLs allowed in `supabase/config.jsonc`, and a mismatch sends you back to the home page without signing you in.
 
@@ -100,6 +100,18 @@ npm run seed:event -- --dj-email=you@example.com [--tables=10] [--questions=8] [
 
 This creates an event with tables, guests and trivia questions. It connects to Postgres directly and bypasses RLS, so **never point it at production**.
 
+### 5. Create a demo account for a lead (optional)
+
+```bash
+npm run demo:user -- --email=lead@acme.com [--password=...] [--business="Acme DJs"] [--event-name="..."] [--blank] [--env-file=.env.local]
+```
+
+This creates a confirmed account with a password, a business profile and one event. The event is filled with fake data, or left empty with `--blank`. Leave out `--password` to get a generated one. Make one account per lead, so leads never see each other's changes. The script only creates rows for the new account. It needs `SUPABASE_SECRET_KEY` and `DATABASE_URL`, so check which project `--env-file` points at before you run it.
+
+### Auth settings on the hosted project
+
+`supabase/config.jsonc` configures only the local stack. On the hosted project, match it in the dashboard: Auth -> Providers -> Email (confirm email on, minimum password length 8), and paste `supabase/templates/sign_in.html` into both the "Confirm signup" and "Magic link" email templates so emails carry the 6-digit code.
+
 ## Scripts
 
 | Command | What it does |
@@ -110,6 +122,7 @@ This creates an event with tables, guests and trivia questions. It connects to P
 | `npm run test:e2e` | Playwright tests. Needs the local Supabase stack and a running app. |
 | `npm run lint` | ESLint |
 | `npm run seed:event` | Seed a demo event (see above) |
+| `npm run demo:user` | Create a password-login demo account for a lead (see above) |
 
 ## Project layout
 
