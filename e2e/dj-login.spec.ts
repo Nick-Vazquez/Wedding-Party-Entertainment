@@ -31,3 +31,12 @@ test('DJ logs in via magic link', async ({ page }) => {
     await removeWaitlistEmail(email)
   }
 })
+
+test('unapproved email gets a friendly rejection and a waitlist link', async ({ page }) => {
+  await page.goto('/dj/login')
+  await page.getByPlaceholder('you@example.com').fill(freshEmail())
+  await page.getByRole('button', { name: 'Send magic link' }).click()
+
+  await expect(page.getByRole('alert')).toContainText("That email isn't approved yet.")
+  await expect(page.getByRole('link', { name: /join the waitlist/i })).toHaveAttribute('href', /\/#waitlist$/)
+})
