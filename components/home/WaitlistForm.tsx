@@ -68,6 +68,7 @@ export function WaitlistForm() {
   const [djSoftware, setDjSoftware] = useState<string[]>([])
   const [v2Token, setV2Token] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [challengeFailed, setChallengeFailed] = useState(false)
   const challengeRef = useRef<HTMLDivElement>(null)
 
   const showChallenge = state?.status === 'challenge'
@@ -75,7 +76,9 @@ export function WaitlistForm() {
   // The container exists only while status is 'challenge', so each (re)appearance
   // is a fresh node and a fresh widget.
   useEffect(() => {
-    if (showChallenge && challengeRef.current) renderV2(challengeRef.current, setV2Token)
+    if (!showChallenge || !challengeRef.current) return
+    setChallengeFailed(false)
+    renderV2(challengeRef.current, setV2Token, () => setChallengeFailed(true))
   }, [showChallenge, renderV2])
 
   useEffect(() => {
@@ -151,7 +154,11 @@ export function WaitlistForm() {
         </div>
       </div>
 
-      <fieldset className="flex flex-col gap-3">
+      <fieldset
+        className="flex flex-col gap-3"
+        aria-invalid={fieldErrors?.eventsPerYear ? true : undefined}
+        aria-describedby={fieldErrors?.eventsPerYear ? 'waitlist-events-error' : undefined}
+      >
         <legend className="mb-1 text-sm font-medium text-foreground">
           Events per year <span className="font-normal text-muted-foreground">(optional)</span>
         </legend>
@@ -170,7 +177,11 @@ export function WaitlistForm() {
         <FieldError id="waitlist-events-error" messages={fieldErrors?.eventsPerYear} />
       </fieldset>
 
-      <fieldset className="flex flex-col gap-3">
+      <fieldset
+        className="flex flex-col gap-3"
+        aria-invalid={fieldErrors?.eventTypes ? true : undefined}
+        aria-describedby={fieldErrors?.eventTypes ? 'waitlist-types-error' : undefined}
+      >
         <legend className="mb-1 text-sm font-medium text-foreground">
           What do you play? <span className="font-normal text-muted-foreground">(optional)</span>
         </legend>
@@ -189,7 +200,11 @@ export function WaitlistForm() {
         <FieldError id="waitlist-types-error" messages={fieldErrors?.eventTypes} />
       </fieldset>
 
-      <fieldset className="flex flex-col gap-3">
+      <fieldset
+        className="flex flex-col gap-3"
+        aria-invalid={fieldErrors?.djSoftware ? true : undefined}
+        aria-describedby={fieldErrors?.djSoftware ? 'waitlist-software-error' : undefined}
+      >
         <legend className="mb-1 text-sm font-medium text-foreground">
           DJ software <span className="font-normal text-muted-foreground">(optional)</span>
         </legend>
@@ -219,7 +234,9 @@ export function WaitlistForm() {
       {showChallenge && (
         <div className="flex flex-col gap-3">
           <p role="alert" className="text-sm text-foreground">
-            Please confirm you&apos;re not a robot, then submit again.
+            {challengeFailed
+              ? "We couldn't load the verification check. Disable content blockers for this page or try again."
+              : "Please confirm you're not a robot, then submit again."}
           </p>
           <div ref={challengeRef} />
         </div>
@@ -233,10 +250,11 @@ export function WaitlistForm() {
 
       <div className="flex flex-col gap-3">
         <SubmitButton
-          disabled={submitting || isPending}
+          busy={submitting || isPending}
+          pendingText="Joining…"
           className="h-11 self-start rounded-full px-6"
         >
-          {submitting || isPending ? 'Joining…' : 'Join the waitlist'}
+          Join the waitlist
         </SubmitButton>
         <p className="text-xs text-muted-foreground">
           This site is protected by reCAPTCHA and the Google{' '}

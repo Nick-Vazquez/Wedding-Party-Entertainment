@@ -71,18 +71,25 @@ export function useRecaptcha() {
     }
   }, [])
 
-  const renderV2 = useCallback((container: HTMLElement, onToken: (t: string | null) => void) => {
-    if (!V2_KEY) return
-    loadScript()
-      .then((g) => {
-        widgetId.current = g.render(container, {
-          sitekey: V2_KEY,
-          callback: (t) => onToken(t),
-          'expired-callback': () => onToken(null),
+  // onError fires when the widget can't be shown (no key, blocked/failed script).
+  const renderV2 = useCallback(
+    (container: HTMLElement, onToken: (t: string | null) => void, onError?: () => void) => {
+      if (!V2_KEY) {
+        onError?.()
+        return
+      }
+      withTimeout(loadScript())
+        .then((g) => {
+          widgetId.current = g.render(container, {
+            sitekey: V2_KEY,
+            callback: (t) => onToken(t),
+            'expired-callback': () => onToken(null),
+          })
         })
-      })
-      .catch(() => {})
-  }, [])
+        .catch(() => onError?.())
+    },
+    [],
+  )
 
   const resetV2 = useCallback(() => {
     if (widgetId.current !== null) window.grecaptcha?.reset(widgetId.current)
