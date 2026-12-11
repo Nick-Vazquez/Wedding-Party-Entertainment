@@ -60,3 +60,45 @@ export const hostFeatures = {
     { title: 'Post-event recap', body: 'A shareable summary for the couple and guests that keeps your name in front of the next booking.', tag: 'recap' },
   ],
 } as const
+
+// ---- 9b: sitePreview, steps, earlyAccess, faq ----
+
+export const sitePreview = {
+  eyebrow: 'A site that sells you',
+  heading: 'Every DJ gets a booking site that shows the night.',
+  sub: 'Couples see what their guests will actually do, with your name on it, before they compare you on price.',
+  ctaLabel: 'See a live example',
+  href: '/site/demo',
+} as const
+
+export const steps = {
+  eyebrow: 'Your night in 3 steps',
+  heading: 'Setup is the easy part.',
+  items: [
+    { title: 'Create the event', body: 'Add the couple, the date and the guest list. Pick which features run on the night.' },
+    { title: 'Print the QR', body: 'One code for the venue: on tables, at the door, or on the big screen. Guests scan and they are in.' },
+    { title: 'Run the night', body: 'Accept requests, start trivia and cue the big screen from your phone. The recap goes out after.' },
+  ],
+} as const
+
+export const earlyAccess = {
+  eyebrow: 'Early access',
+  heading: 'We are building this with DJs.',
+  body: 'This is an early product, not a finished one. We are onboarding working DJs in small groups and shaping what comes next around how you actually run a room.',
+  nextHeading: 'Coming next',
+  next: [
+    { title: 'Your own domain', body: 'Put your booking site on your own address.' },
+    { title: 'DJ software integration', body: 'Connect to the software you already perform with.' },
+  ],
+} as const
+
+export const faq = {
+  eyebrow: 'FAQ',
+  heading: 'Questions DJs ask first.',
+  items: [
+    { q: 'Do guests need to install an app?', a: 'No. Guests scan the QR code and everything runs in their phone browser. No download and no account.' },
+    { q: 'Do I need Spotify?', a: 'For queueing, yes, today. Accepted requests go straight into your Spotify queue. Everything else works without it.' },
+    { q: 'Does it work with my DJ software?', a: 'Not yet. Integration with DJ software is on the roadmap. Tell us which one you use when you join the waitlist.' },
+    { q: 'Is my data mine?', a: 'Yes. Your events, guest lists and requests belong to you, and you decide what couples and guests see.' },
+  ],
+} as const
