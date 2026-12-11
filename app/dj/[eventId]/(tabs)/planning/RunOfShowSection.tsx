@@ -88,6 +88,7 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
     return () => clearInterval(t)
   }, [])
 
+  const dndId = React.useId()
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -464,7 +465,7 @@ export function RunOfShowSection({ eventId, initialItems, initialPlanning, templ
               </form>
             )}
 
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={ids} strategy={verticalListSortingStrategy}>
                 <ul aria-label="Run of show items" className="flex flex-col gap-2">
                   {sorted.map((item) => (
