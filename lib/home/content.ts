@@ -6,7 +6,7 @@ export const hero = {
   eyebrow: 'Early access for working DJs',
   headline: 'The DJ their guests talk about.',
   sub: 'Trivia, requests and a recap, run from your phone. Guests just scan.',
-  ctaNote: 'No app for guests. No spam. One email when your spot opens.',
+  ctaNote: "No app for guests. No spam. We'll reach out when your spot opens.",
 } as const
 
 export const problem = {
