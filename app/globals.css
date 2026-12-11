@@ -122,6 +122,39 @@
   color: var(--foreground);
 }
 
+/* Product homepage theme (app/page). Cooler and more technical than .site-theme so DJs
+   read it as the product rather than a client site: near-black blue with a single
+   electric-cyan --primary. Display font is set via --font-site-display because
+   --font-display is inlined by @theme inline and can't be overridden per scope. */
+.product-theme {
+  --font-site-display: var(--font-geist-mono);
+  --background: oklch(0.14 0.03 250);
+  --foreground: oklch(0.97 0.008 240);
+  --card: oklch(0.19 0.035 250);
+  --card-foreground: oklch(0.97 0.008 240);
+  --popover: oklch(0.19 0.035 250);
+  --popover-foreground: oklch(0.97 0.008 240);
+  --primary: oklch(0.8 0.14 215);
+  --primary-foreground: oklch(0.18 0.04 245);
+  --secondary: oklch(0.23 0.04 250);
+  --secondary-foreground: oklch(0.97 0.008 240);
+  --muted: oklch(0.21 0.035 250);
+  --muted-foreground: oklch(0.74 0.02 245);
+  --accent: oklch(0.26 0.05 250);
+  --accent-foreground: oklch(0.97 0.008 240);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.14);
+  --ring: oklch(0.8 0.14 215 / 0.6);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* The reCAPTCHA v3 badge mounts on <body>, outside any theme scope; the required
+   disclosure text is shown under the waitlist form instead. */
+.grecaptcha-badge {
+  visibility: hidden;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
