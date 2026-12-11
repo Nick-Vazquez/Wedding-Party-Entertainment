@@ -241,3 +241,28 @@ test('a failed accept puts the request back in place with its reason', async ({ 
   await expect(requestCard(page, 'Accept me').getByRole('link', { name: 'Reconnect Spotify' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/dj/${seededEvent.eventId}/song-requests$`))
 })
+
+// Approved pre-event requests are exported to the DJ's playlist, so the public
+// REST endpoint must not let a caller approve their own.
+test('the anon key can only insert pending requests', async ({ request, seededEvent }) => {
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  const insert = (status: string) =>
+    request.post(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/song_requests`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      data: {
+        event_id: seededEvent.eventId,
+        spotify_track_id: uniqueTrack(status).providerTrackId,
+        title: `${status} song`,
+        artist: 'Test Artist',
+        status,
+        pre_event: true,
+      },
+    })
+
+  for (const status of ['accepted', 'played', 'rejected']) {
+    const response = await insert(status)
+    expect(response.status(), status).toBe(401)
+    expect((await response.json()).code, status).toBe('42501')
+  }
+  expect((await insert('pending')).status()).toBe(201)
+})

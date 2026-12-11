@@ -47,6 +47,10 @@ jobs:
           echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
           echo "SUPABASE_SECRET_KEY=$SECRET_KEY" >> "$GITHUB_ENV"
           echo "MAILPIT_URL=$MAILPIT_URL" >> "$GITHUB_ENV"
+          # Dummy values: the tests never call Spotify, but the connect route needs them set.
+          echo "SPOTIFY_CLIENT_ID=ci-client-id" >> "$GITHUB_ENV"
+          echo "SPOTIFY_CLIENT_SECRET=ci-client-secret" >> "$GITHUB_ENV"
+          echo "SPOTIFY_REDIRECT_URI=http://127.0.0.1:3000/dj/spotify/callback" >> "$GITHUB_ENV"
 
       - name: Build Next.js app
         run: npm run build

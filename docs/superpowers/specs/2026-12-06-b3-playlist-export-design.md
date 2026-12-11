@@ -38,7 +38,12 @@ The event's songs already live in the run of show (B1) and the song lists (found
 3. Approved pre-event guest requests (`song_requests` with `pre_event = true` and status `accepted` or `played`), most-voted first.
 4. Do-not-play, as its own section. It goes in the CSV and the printable list, never in a playlist.
 
-Songs that appear twice are de-duplicated with `sameSong`, keeping the first (highest) section.
+Exact duplicates are removed across the playable sections, keeping the first (highest) section, and within do-not-play on its own. Two songs are exact duplicates if they have the same ISRC (any case), the same provider and track ID, or (see rule 4) identical title and artist ignoring case and spacing. The export does not use `sameSong`: it deliberately treats remixes, live and acoustic versions as one song for do-not-play, and using it here would silently drop versions the DJ listed (an anti-goal).
+
+1. Every run-of-show moment with a song gets its own row, even if the song repeats. Those songs still remove later must-play and request duplicates. The playlist holds each song once.
+2. When a duplicate is dropped, the kept song fills in a missing ISRC, provider and track ID (as a pair) and album art from it. The playlist de-duplication does the same.
+3. If the kept row has no note, it takes the dropped duplicate's note. Moments never copy notes from each other.
+4. Title and artist matching applies only when at least one of the two songs has neither an ISRC nor a provider track ID. Two songs that both have identifiers match only by ISRC or provider and track ID, so a clean and an explicit version are both kept.
 
 A pure function in `lib/domain/songExport.ts` assembles this list. Vitest-covered.
 
@@ -54,11 +59,16 @@ A pure function in `lib/domain/songExport.ts` assembles this list. Vitest-covere
 - `/dj/[eventId]/export/print`, print CSS, the same sections, with checkboxes for crate prep.
 - An empty event renders a page saying so.
 
+### Spotify connect hardening
+
+The connect flow used the DJ's user ID as the OAuth `state`. That ID is publicly readable from `events`, so someone could send a signed-in DJ a crafted callback link that attaches another Spotify account, and exported playlists would then land in it. `state` becomes a random value held in a short-lived httpOnly cookie and checked on callback; the DJ is taken from the session, never from the URL.
+
 ### Spotify playlist
 
 - Interface `PlaylistExporter` in `lib/domain`: `createPlaylist(name, songs): Promise<{ url, exported, skipped }>`. A Spotify implementation sits in `lib/spotify`.
 - Needs the `playlist-modify-private` scope. The current scopes are `user-read-playback-state user-modify-playback-state`, so the scope is added to the authorize URL.
-- `dj_spotify_tokens` stores no granted scopes today. Migration: add `scope text null`, filled from the token response's `scope` on connect and refresh. A null scope or one without `playlist-modify-private` shows "Reconnect Spotify to export playlists." A 403 from Spotify at export time shows the same message.
+- `dj_spotify_tokens` stores no granted scopes today. Migration: add `scope text null`, filled from the token response's `scope` on connect and refresh. A null scope or one without `playlist-modify-private` shows "Reconnect Spotify to export playlists." A 401 from Spotify at export time, or no access token, shows the same message. A 403 shows "Spotify refused this account. It may need to be added to the app's allowed users. If it already is, reconnect Spotify and try again." with a reconnect link. If either arrives after the playlist was created, the message also says an incomplete playlist may be in Spotify. An error reading the stored token is reported as a failure, not a reconnect.
+- Songs are added with `POST /v1/playlists/{id}/items` (the `/tracks` path was removed for development-mode apps in February 2026), at most 100 per call. The playlist is created with `POST /v1/me/playlists`.
 - It creates a new private playlist on each export ("<event name> — Run of show"). It never edits an earlier one.
 - It includes songs with a Spotify `providerTrackId`. Free-text songs are reported as skipped, by name, on the result screen.
 - Each connected DJ counts against Spotify's 5-user development-mode cap. The button notes it.

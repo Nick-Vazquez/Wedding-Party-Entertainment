@@ -90,6 +90,10 @@ export async function teardownEvent(seeded: { eventId: string; djUserId: string 
   const { error: eventError } = await supabase.from('events').delete().eq('id', seeded.eventId)
   if (eventError) throw eventError
 
+  // Also references the user without ON DELETE.
+  const { error: tokenError } = await supabase.from('dj_spotify_tokens').delete().eq('dj_user_id', seeded.djUserId)
+  if (tokenError) throw tokenError
+
   const { error: userError } = await supabase.auth.admin.deleteUser(seeded.djUserId)
   if (userError) throw userError
 }
@@ -97,6 +101,7 @@ export async function teardownEvent(seeded: { eventId: string; djUserId: string 
 export async function updateSeededEvent(
   eventId: string,
   patch: {
+    name?: string
     starts_at?: string
     ended_at?: string | null
     timezone?: string
@@ -351,4 +356,49 @@ export async function eventSongRows(
   const { data, error } = await serviceClient().from('event_songs').select('list, song, source').eq('event_id', eventId)
   if (error) throw error
   return data.map((r) => ({ list: r.list, title: (r.song as { title: string }).title, source: r.source }))
+}
+
+export async function spotifyTokenRowCount(djUserId: string): Promise<number> {
+  const { data, error } = await serviceClient().from('dj_spotify_tokens').select('dj_user_id').eq('dj_user_id', djUserId)
+  if (error) throw error
+  return data.length
+}
+
+export async function seedSpotifyConnection(djUserId: string, scope: string | null): Promise<void> {
+  const { error } = await serviceClient()
+    .from('dj_spotify_tokens')
+    .insert({
+      dj_user_id: djUserId,
+      access_token: 'e2e-access',
+      refresh_token: 'e2e-refresh',
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      scope,
+    })
+  if (error) throw error
+}
+
+export async function seedPreEventRequest(
+  eventId: string,
+  title: string,
+  opts: { status?: 'pending' | 'accepted' | 'played'; preEvent?: boolean; votes?: number } = {}
+): Promise<void> {
+  const supabase = serviceClient()
+  const { data, error } = await supabase
+    .from('song_requests')
+    .insert({
+      event_id: eventId,
+      spotify_track_id: crypto.randomUUID(),
+      title,
+      artist: 'Guest Artist',
+      status: opts.status ?? 'accepted',
+      pre_event: opts.preEvent ?? true,
+    })
+    .select('id')
+    .single()
+  if (error) throw error
+  if (!opts.votes) return
+  const { error: voteError } = await supabase
+    .from('request_votes')
+    .insert(Array.from({ length: opts.votes }, () => ({ request_id: data.id, voter_id: crypto.randomUUID() })))
+  if (voteError) throw voteError
 }
