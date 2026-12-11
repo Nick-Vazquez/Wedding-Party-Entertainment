@@ -60,6 +60,16 @@ function form(fields: Record<string, string | string[]>): FormData {
   return fd
 }
 
+describe('waitlistSchema length bounds', () => {
+  it('rejects over-long email and name, accepts the limits', () => {
+    const email = `${'a'.repeat(242)}@example.com` // 254 chars
+    expect(email.length).toBe(254)
+    expect(waitlistSchema.safeParse({ email, name: 'n'.repeat(120) }).success).toBe(true)
+    expect(waitlistSchema.safeParse({ email: 'a' + email, name: 'x' }).success).toBe(false)
+    expect(waitlistSchema.safeParse({ email: 'a@b.co', name: 'n'.repeat(121) }).success).toBe(false)
+  })
+})
+
 describe('parseWaitlistForm', () => {
   it('reads multi-value fields and treats empty eventsPerYear as undefined', () => {
     const r = parseWaitlistForm(

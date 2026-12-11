@@ -22,6 +22,7 @@ export async function verifyToken(
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ secret, response: token }).toString(),
+      signal: AbortSignal.timeout(5000),
     })
     if (!res.ok) return failed
     const json = (await res.json()) as Record<string, unknown>

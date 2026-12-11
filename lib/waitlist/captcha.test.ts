@@ -124,3 +124,14 @@ describe('verifyToken', () => {
     expect(await verifyToken('t', 's', badJson as unknown as typeof fetch)).toEqual(failed)
   })
 })
+
+describe("verifyToken timeout", () => {
+  it("treats a timed-out request as failed and passes a signal", async () => {
+    const f = vi.fn(async (_u: unknown, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      throw new DOMException("timed out", "TimeoutError")
+    })
+    const r = await verifyToken("t", "s", f as unknown as typeof fetch)
+    expect(r.success).toBe(false)
+  })
+})

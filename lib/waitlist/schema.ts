@@ -4,8 +4,8 @@ import { DJ_SOFTWARE_KEYS, EVENT_TYPE_KEYS, EVENTS_PER_YEAR_KEYS } from './optio
 const dedupe = <T extends string>(xs: T[]) => [...new Set(xs)]
 
 export const waitlistSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email()),
-  name: z.string().trim().min(1),
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+  name: z.string().trim().min(1).max(120),
   eventsPerYear: z.enum(EVENTS_PER_YEAR_KEYS).optional(),
   eventTypes: z.array(z.enum(EVENT_TYPE_KEYS)).default([]).transform(dedupe),
   djSoftware: z.array(z.enum(DJ_SOFTWARE_KEYS)).default([]).transform(dedupe),
