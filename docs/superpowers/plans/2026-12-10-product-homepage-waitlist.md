@@ -65,7 +65,7 @@ None. Two points to confirm during execution, neither blocks planning (details i
 
 Create:
 - `lib/brand.ts`, `lib/brand.test.ts`
-- `supabase/migrations/0060_waitlist_signups.sql`, `supabase/migrations/0061_waitlist_signup_gate.sql`
+- `supabase/migrations/0062_waitlist_signups.sql`, `supabase/migrations/0063_waitlist_signup_gate.sql`
 - `lib/waitlist/options.ts`, `schema.ts`, `schema.test.ts`, `captcha.ts`, `captcha.test.ts`, `merge.ts`, `merge.test.ts`
 - `lib/supabase/adminClient.ts`
 - `app/actions/joinWaitlist.ts` (server action; thin orchestration over the pure modules)
@@ -108,10 +108,10 @@ Hero (9a) needs `HeroEmailForm` and the waitlist form (Task 7); to keep 9a indep
 - [ ] **Step 4: Run** the same command. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(brand): configurable product name`.
 
-### Task 2: Migration 0060 (waitlist table)
+### Task 2: Migration 0062 (waitlist table)
 
 **Files:**
-- Create: `supabase/migrations/0060_waitlist_signups.sql`
+- Create: `supabase/migrations/0062_waitlist_signups.sql`
 
 **Interfaces:**
 - Produces: table `public.waitlist_signups` with the columns in the spec's Data section plus `approved_at timestamptz null`.
@@ -281,7 +281,7 @@ Coverage note: the select-then-upsert race (two simultaneous submits) is accepte
 ### Task 11: Auth hook migration and local config
 
 **Files:**
-- Create: `supabase/migrations/0061_waitlist_signup_gate.sql`, `supabase/tests/waitlistGate.test.ts`
+- Create: `supabase/migrations/0063_waitlist_signup_gate.sql`, `supabase/tests/waitlistGate.test.ts`
 - Modify: `supabase/config.jsonc` (~lines 338-349), `e2e/helpers/seed.ts`, `e2e/dj-login.spec.ts`
 
 **Interfaces:**
@@ -295,7 +295,7 @@ Coverage note: the select-then-upsert race (two simultaneous submits) is accepte
   - as `supabase_auth_admin` (`set local role supabase_auth_admin`): function executable and table readable; as `anon`: `permission denied` for execute.
   - Re-signup preserves approval: update `approved_at`, then run the Task 5 upsert shape (`insert ... on conflict (email) do update set name = excluded.name, updated_at = excluded.updated_at`) and assert `approved_at` still set.
 - [ ] **Step 2: Run** `SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres npx vitest run supabase/tests/waitlistGate.test.ts`. Expected: FAIL (function missing).
-- [ ] **Step 3: Write migration 0061**: `create or replace function public.hook_require_approved_waitlist(event jsonb) returns jsonb language plpgsql stable` (not security definer; reads as `supabase_auth_admin`); lowercases `event->'user'->>'email'`; `exists (select 1 from waitlist_signups where email = ... and approved_at is not null)` returns `'{}'::jsonb`, else `jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', '<constant>'))`. Then `grant execute on function ... to supabase_auth_admin; revoke execute on function ... from authenticated, anon, public;` and `grant select on waitlist_signups to supabase_auth_admin;` (+ `grant usage on schema public to supabase_auth_admin;` if not already present).
+- [ ] **Step 3: Write migration 0063**: `create or replace function public.hook_require_approved_waitlist(event jsonb) returns jsonb language plpgsql stable` (not security definer; reads as `supabase_auth_admin`); lowercases `event->'user'->>'email'`; `exists (select 1 from waitlist_signups where email = ... and approved_at is not null)` returns `'{}'::jsonb`, else `jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', '<constant>'))`. Then `grant execute on function ... to supabase_auth_admin; revoke execute on function ... from authenticated, anon, public;` and `grant select on waitlist_signups to supabase_auth_admin;` (+ `grant usage on schema public to supabase_auth_admin;` if not already present).
 - [ ] **Step 4: Enable the hook** in `supabase/config.jsonc` by uncommenting and editing the template block to `"hook": { "before_user_created": { "enabled": true, "uri": "pg-functions://postgres/public/hook_require_approved_waitlist" } }`. Keep the `custom_access_token` example commented. Restart: `npx supabase stop && npx supabase start`.
 - [ ] **Step 5: Run** the Step 2 command. Expected: PASS.
 - [ ] **Step 6: Keep e2e working.** `e2e/dj-login.spec.ts` logs in with a fresh email, which the hook now rejects. Add `approveEmail(email: string)` to `e2e/helpers/seed.ts` (service client upsert into `waitlist_signups` with `name: 'e2e'`, `captcha: 'v3'`, `approved_at: now`) and call it in `dj-login.spec.ts` before filling the form. Call it in `seedEvent()` before `auth.admin.createUser` too (unknown whether the hook fires for admin-created users; seeding first is harmless either way). Teardown deletes the waitlist row.
@@ -346,7 +346,7 @@ Order: **env vars, then migrations, then enable the hook, then deploy.**
    - `SUPABASE_SECRET_KEY` (secret; server only). Same name local e2e already uses; add it to the Vercel project env so the waitlist action can write.
    - `NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY`, `RECAPTCHA_V3_SECRET_KEY`, `NEXT_PUBLIC_RECAPTCHA_V2_SITE_KEY`, `RECAPTCHA_V2_SECRET_KEY`
    - Production without the captcha vars fails closed (waitlist unusable); dev without them skips captcha.
-3. **Migrations:** apply 0060 and 0061 to the cloud project (`npx supabase db push` or your usual path). Existing DJs are unaffected (hook fires only on new user creation).
+3. **Migrations:** apply 0062 and 0063 to the cloud project (`npx supabase db push` or your usual path). Existing DJs are unaffected (hook fires only on new user creation).
 4. **Enable the hook** in the Supabase dashboard: Authentication > Hooks > Before User Created > Postgres function > schema `public`, function `hook_require_approved_waitlist`. Do this before deploy so the site's login form and the gate go live together. (`supabase/config.jsonc` covers local only.)
 5. **Deploy.**
 6. **Approve a DJ** (SQL editor or table editor):

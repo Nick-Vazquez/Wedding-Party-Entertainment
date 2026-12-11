@@ -49,7 +49,7 @@ to `/site/[slug]` in Proxy; the platform host keeps serving this page at `/`.
 3. Hosted form embed (Tally/Typeform) — rejected by the user: no third-party forms.
 
 ## Data
-Migration `supabase/migrations/0060_waitlist_signups.sql` (next free number after 0059):
+Migration `supabase/migrations/0062_waitlist_signups.sql` (next free number after 0061):
 
 ```
 waitlist_signups
@@ -161,7 +161,7 @@ full form (shared client state), scrolls to `#waitlist` and focuses Name.
 - **Keys and rollout**: the owner creates two reCAPTCHA key pairs (v3, v2) with `localhost`
   and the production domain (and the Vercel preview domain if previews must exercise captcha)
   registered, and the Supabase service-role key. Order: add env vars in Vercel → apply
-  migration 0060 → deploy. Local dev without keys uses the dev bypass; the v3→v2 challenge
+  migrations 0062 and 0063 → deploy. Local dev without keys uses the dev bypass; the v3→v2 challenge
   path is covered by unit tests, plus a manual check once real keys exist.
 
 ## Sign-in gate (owner decision: gate it)
