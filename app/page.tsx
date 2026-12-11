@@ -19,6 +19,7 @@ export default function Home() {
   return (
     <div className="product-theme min-h-screen bg-background text-foreground">
       <HomeHeader />
+      <main>
       <Suspense fallback={null}>
         <CodeBanner />
       </Suspense>
@@ -44,6 +45,7 @@ export default function Home() {
           </div>
         </section>
       </WaitlistProvider>
+      </main>
       <HomeFooter />
     </div>
   )
