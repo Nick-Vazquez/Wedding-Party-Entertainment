@@ -78,7 +78,7 @@ Option keys (labels in UI):
 
 ## Server
 - `lib/supabase/adminClient.ts`: `import 'server-only'`; creates a supabase-js client with
-  `SUPABASE_SERVICE_ROLE_KEY` (new secret env var), no session persistence. Used only by the
+  `SUPABASE_SECRET_KEY` (already used by e2e; now also needed by the app at runtime), no session persistence. Used only by the
   waitlist action.
 - `lib/waitlist/schema.ts`: one zod schema shared by client and server (email required + valid,
   name required, others optional and constrained to the keys above).
