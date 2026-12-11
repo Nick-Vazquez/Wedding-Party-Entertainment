@@ -101,6 +101,7 @@ function SongList({
   setSongs: React.Dispatch<React.SetStateAction<EventSong[]>>
 }) {
   const [error, setError] = React.useState<string | null>(null)
+  const dndId = React.useId()
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -180,7 +181,7 @@ function SongList({
           {error}
         </p>
       )}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ul className="flex flex-col gap-1">
             {entries.map((entry) => (

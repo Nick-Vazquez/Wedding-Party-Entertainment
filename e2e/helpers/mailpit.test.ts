@@ -18,7 +18,7 @@ test('throws when no magic link is present', () => {
 test('waitForMagicLink times out when no mail arrives', async () => {
   await expect(
     waitForMagicLink({ baseUrl: 'http://127.0.0.1:1', email: 'nobody@example.test', timeoutMs: 200, intervalMs: 50 })
-  ).rejects.toThrow('timed out waiting for magic link email to nobody@example.test')
+  ).rejects.toThrow('timed out waiting for sign-in email to nobody@example.test')
 })
 
 // Mailpit only filters on /api/v1/search; /api/v1/messages ignores `query` and

@@ -8,6 +8,7 @@ import { parseTemplates, type TemplateKind } from '@/lib/domain/planningTemplate
 import { z } from 'zod'
 import { uploadEventLogo } from '@/lib/storage/eventLogos'
 import { parseBookingUrl, parseInstagramHandle } from '@/lib/domain/djProfile'
+import { formFields, MIN_PASSWORD_LENGTH, setPasswordSchema } from '@/lib/domain/authForms'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -22,6 +23,8 @@ const errors: Record<string, string> = {
   templateNotFound: 'That template no longer exists. Nothing was changed.',
   templateName: 'Template names must be 1 to 80 characters. Nothing was saved.',
   url: 'Booking URL must start with http:// or https://. Nothing was saved.',
+  password: `Passwords must be ${MIN_PASSWORD_LENGTH} to 72 characters and match. Nothing was saved.`,
+  passwordRejected: 'That password was rejected. It may be too common or too weak. Nothing was saved.',
   handle: 'Instagram handle can only use letters, numbers, periods and underscores (30 max). Nothing was saved.',
 }
 
@@ -59,6 +62,18 @@ async function uploadLogoAction(formData: FormData) {
   redirect('/dj/account?saved=logo')
 }
 
+async function setPasswordAction(formData: FormData) {
+  'use server'
+  await requireDjUserId()
+  const parsed = setPasswordSchema.safeParse(formFields(formData, ['password', 'confirm']))
+  if (!parsed.success) redirect('/dj/account?error=password')
+  const supabase = await createClient()
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password })
+  // Reusing the current password also errors (same_password); the generic message covers it.
+  if (error) redirect('/dj/account?error=passwordRejected')
+  redirect('/dj/account?saved=password')
+}
+
 const templateKinds: { kind: TemplateKind; label: string }[] = [
   { kind: 'run_of_show', label: 'Run of show' },
   { kind: 'questionnaire', label: 'Questionnaire' },
@@ -86,6 +101,7 @@ async function deleteTemplateAction(formData: FormData) {
 
 const savedMessages: Record<string, string> = {
   logo: 'Logo saved.',
+  password: 'Password saved. You can now sign in with it.',
   template: 'Template renamed.',
   templateDeleted: 'Template deleted.',
 }
@@ -164,6 +180,30 @@ export default async function DjAccountPage({
           <form action={uploadLogoAction} className="flex items-center gap-2">
             <Input type="file" name="file" accept="image/png,image/jpeg,image/webp" required className="h-auto" />
             <Button type="submit" variant="outline">Upload logo</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Password</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {/* Supabase doesn't expose whether a password is set, so this card always reads "set or change". */}
+          <form action={setPasswordAction} className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              Optional. Set a password to sign in without waiting for an email code. Forgot it? Sign in with a code
+              and set a new one here.
+            </p>
+            <Label className="flex flex-col items-start gap-1">
+              New password
+              <Input type="password" name="password" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={72} required />
+            </Label>
+            <Label className="flex flex-col items-start gap-1">
+              Confirm password
+              <Input type="password" name="confirm" autoComplete="new-password" required />
+            </Label>
+            <Button type="submit" className="self-start">Save password</Button>
           </form>
         </CardContent>
       </Card>

@@ -127,6 +127,7 @@ export function QuestionForm({
 }: QuestionFormProps) {
   const error = validateQuestionDraft(draft)
 
+  const dndId = React.useId()
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -216,7 +217,7 @@ export function QuestionForm({
 
       <div className="flex flex-col gap-1.5">
         <Label>Choices</Label>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <div className="flex flex-col gap-2">
               {draft.choices.map((choice, index) => (

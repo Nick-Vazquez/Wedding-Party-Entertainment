@@ -1,30 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './helpers/fixtures'
 import { seedEvent, teardownEvent, seedQuestion, type SeededEvent } from './helpers/seed'
-import { waitForMagicLink } from './helpers/mailpit'
-
-const MAILPIT_URL = process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324'
-
-// Each test in this file does its own magic-link login against the same local
-// Supabase/mailpit stack. Running them concurrently (the default under
-// fullyParallel) causes genuinely flaky otp_expired failures — several
-// simultaneous signInWithOtp + verify round trips appear to blow past the
-// local GoTrue OTP's expiry under load. Serializing this file's tests avoids
-// that without weakening any assertion.
-test.describe.configure({ mode: 'serial' })
-
-// Duplicated from e2e/trivia.spec.ts:8-19 — that file's own convention is to
-// keep this local to each spec rather than sharing it via a helper.
-async function loginAsDj(page: Page, email: string): Promise<void> {
-  await page.goto('/dj/login')
-  await page.getByPlaceholder('you@example.com').fill(email)
-  await page.getByRole('button', { name: 'Send magic link' }).click()
-  await page.waitForLoadState('networkidle')
-
-  const magicLink = await waitForMagicLink({ baseUrl: MAILPIT_URL, email })
-  await page.goto(magicLink)
-  await expect(page).toHaveURL(/\/dj$/)
-}
+import { loginAsDj } from './helpers/djLogin'
 
 // dnd-kit's KeyboardSensor: Space picks the item up, Arrow keys move it, Space
 // drops it. Each step is gated on observable state rather than a fixed delay —

@@ -119,6 +119,7 @@ function QuestionRow({
 
 export function QuestionList({ questions, answers, moments, selectedId, onOpen, onReorder }: Props) {
   const keys = new Set(moments.map((m) => m.key))
+  const dndId = React.useId()
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -129,7 +130,7 @@ export function QuestionList({ questions, answers, moments, selectedId, onOpen, 
   }
 
   return (
-    <DndContext sensors={sensors} collisionDetection={edgeCrossingCollision} onDragEnd={handleDragEnd}>
+    <DndContext id={dndId} sensors={sensors} collisionDetection={edgeCrossingCollision} onDragEnd={handleDragEnd}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <ul aria-label="Questions" className="flex flex-col gap-2">
           {questions.map((q) => {

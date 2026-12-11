@@ -26,6 +26,9 @@ function serviceClient(): SupabaseClient {
   return client
 }
 
+// Every seeded DJ gets this password so specs can sign in without a mailpit round trip.
+export const E2E_DJ_PASSWORD = 'e2e-dj-password'
+
 export type SeededTable = { id: string; label: string }
 
 export type SeededEvent = {
@@ -52,6 +55,7 @@ export async function seedEvent(opts: { tableCount?: number } = {}): Promise<See
   const email = `e2e-dj-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`
   const { data: userData, error: userError } = await supabase.auth.admin.createUser({
     email,
+    password: E2E_DJ_PASSWORD,
     email_confirm: true,
   })
   if (userError) throw userError
