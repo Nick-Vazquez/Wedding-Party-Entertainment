@@ -47,11 +47,15 @@ export function ActionForm({
 export function SubmitButton({
   children,
   pendingText = 'Saving…',
+  busy = false,
+  disabled,
   ...props
-}: React.ComponentProps<typeof Button> & { pendingText?: string }) {
-  const { pending } = useFormStatus()
+}: React.ComponentProps<typeof Button> & { pendingText?: string; busy?: boolean }) {
+  const { pending: formPending } = useFormStatus()
+  // `busy` lets a caller cover time the form status doesn't (e.g. work before dispatch).
+  const pending = formPending || busy
   return (
-    <Button type="submit" disabled={pending} aria-busy={pending} {...props}>
+    <Button type="submit" disabled={pending || disabled} aria-busy={pending} {...props}>
       {pending ? pendingText : children}
     </Button>
   )

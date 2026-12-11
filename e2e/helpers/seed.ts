@@ -43,6 +43,22 @@ export type SeededQuestion = {
   correctChoiceIndex: number
 }
 
+// The before-user-created auth hook rejects emails without an approved waitlist row.
+export async function approveEmail(email: string): Promise<void> {
+  const { error } = await serviceClient()
+    .from('waitlist_signups')
+    .upsert(
+      { email: email.toLowerCase(), name: 'e2e', captcha: 'v3', approved_at: new Date().toISOString() },
+      { onConflict: 'email' },
+    )
+  if (error) throw error
+}
+
+export async function removeWaitlistEmail(email: string): Promise<void> {
+  const { error } = await serviceClient().from('waitlist_signups').delete().eq('email', email.toLowerCase())
+  if (error) throw error
+}
+
 // Creates a fresh DJ auth user + event + N tables, all isolated to this test.
 // Pass teardownEvent(result) in an afterEach/finally to remove every trace.
 export async function seedEvent(opts: { tableCount?: number } = {}): Promise<SeededEvent> {
@@ -50,6 +66,7 @@ export async function seedEvent(opts: { tableCount?: number } = {}): Promise<See
   const tableCount = opts.tableCount ?? 2
 
   const email = `e2e-dj-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`
+  await approveEmail(email)
   const { data: userData, error: userError } = await supabase.auth.admin.createUser({
     email,
     email_confirm: true,
@@ -84,7 +101,7 @@ export async function seedEvent(opts: { tableCount?: number } = {}): Promise<See
 // song_requests/request_votes) then the auth user. Order matters: events.dj_user_id
 // has no ON DELETE clause, so deleting the user first while the event still
 // references it would fail.
-export async function teardownEvent(seeded: { eventId: string; djUserId: string }): Promise<void> {
+export async function teardownEvent(seeded: { eventId: string; djUserId: string; djEmail?: string }): Promise<void> {
   const supabase = serviceClient()
 
   const { error: eventError } = await supabase.from('events').delete().eq('id', seeded.eventId)
@@ -96,6 +113,8 @@ export async function teardownEvent(seeded: { eventId: string; djUserId: string 
 
   const { error: userError } = await supabase.auth.admin.deleteUser(seeded.djUserId)
   if (userError) throw userError
+
+  if (seeded.djEmail) await removeWaitlistEmail(seeded.djEmail)
 }
 
 export async function updateSeededEvent(
